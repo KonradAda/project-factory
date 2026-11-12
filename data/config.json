@@ -1,0 +1,51 @@
+{
+  "claudePath": "claude",
+  "maxAttempts": 3,
+  "orchContextLimit": 120000,
+  "usageStopPercent": 90,
+  "reviewerEnabled": true,
+  "testerEnabled": true,
+  "roles": {
+    "analyst": {
+      "model": "sonnet",
+      "effort": "",
+      "tools": "Task,Bash,PowerShell,Read,Write,Edit,Glob,Grep,WebSearch,TaskStop"
+    },
+    "developer": {
+      "model": "sonnet",
+      "effort": "",
+      "tools": "Task,Bash,PowerShell,Read,Write,Edit,Glob,Grep,WebSearch,TaskStop"
+    },
+    "orchestrator": {
+      "model": "opus",
+      "effort": "",
+      "tools": "Task,Bash,PowerShell,Read,Write,Edit,Glob,Grep,WebSearch,TaskStop"
+    },
+    "reviewer": {
+      "model": "opus",
+      "effort": "",
+      "tools": "Task,Bash,PowerShell,Read,Glob,Grep,WebSearch"
+    },
+    "tester": {
+      "model": "sonnet",
+      "effort": "",
+      "tools": "Task,Bash,PowerShell,Read,Write,Edit,Glob,Grep,WebSearch,TaskStop"
+    }
+  },
+  "usageAlerts": [
+    {
+      "percent": 50,
+      "sound": "chime"
+    },
+    {
+      "percent": 75,
+      "sound": "gong"
+    },
+    {
+      "percent": 90,
+      "sound": "alarm"
+    }
+  ],
+  "keepAwake": true,
+  "keepDisplayOn": true
+}

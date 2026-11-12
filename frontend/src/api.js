@@ -1,0 +1,65 @@
+async function req(method, url, body) {
+  const res = await fetch(url, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || res.statusText)
+  return data
+}
+
+const p = (id) => `/api/projects/${id}`
+
+export const api = {
+  projects: () => req('GET', '/api/projects'),
+  createProject: (name, idea) => req('POST', '/api/projects', { name, idea }),
+  project: (id) => req('GET', p(id)),
+  chat: (id, text, grill = false, images = []) => req('POST', `${p(id)}/chat`, { text, grill, images }),
+  uploadUrl: (id, name) => `${p(id)}/uploads/${name}`,
+  plan: (id) => req('POST', `${p(id)}/plan`),
+  start: (id) => req('POST', `${p(id)}/start`),
+  pause: (id) => req('POST', `${p(id)}/pause`),
+  pauseAfterTask: (id) => req('POST', `${p(id)}/pause-after-task`),
+  setParallel: (id, n) => req('PUT', `${p(id)}/parallel`, { n }),
+  resetOrchestrator: (id) => req('POST', `${p(id)}/orchestrator/reset`),
+  setRequirements: (id, list) => req('PUT', `${p(id)}/requirements`, list),
+  addTask: (id, t) => req('POST', `${p(id)}/tasks`, t),
+  updateTask: (id, t) => req('PUT', `${p(id)}/tasks/${t.id}`, t),
+  deleteTask: (id, tid) => req('DELETE', `${p(id)}/tasks/${tid}`),
+  holdTask: (id, tid, held) => req('POST', `${p(id)}/tasks/${tid}/hold`, { held }),
+  answer: (id, tid, text) => req('POST', `${p(id)}/tasks/${tid}/answer`, { text }),
+  comment: (id, tid, text) => req('POST', `${p(id)}/tasks/${tid}/comment`, { text }),
+  runLog: (id, rid) => req('GET', `${p(id)}/runs/${rid}/log`),
+  file: (id, name) => req('GET', `${p(id)}/files/${name}`),
+  saveFile: (id, name, content) => req('PUT', `${p(id)}/files/${name}`, { content }),
+  git: (id) => req('GET', `${p(id)}/git`),
+  usage: () => req('GET', '/api/usage'),
+  refreshUsage: () => req('POST', '/api/usage/refresh'),
+  config: () => req('GET', '/api/config'),
+  saveConfig: (config, prompts) => req('PUT', '/api/config', { config, prompts }),
+  resetPrompt: (role) => req('POST', `/api/config/reset-prompt/${role}`),
+}
+
+export const PHASES = {
+  interview: 'Wywiad',
+  planning: 'Planowanie…',
+  review: 'Plan do akceptacji',
+  running: 'Realizacja',
+  paused: 'Wstrzymany',
+  done: 'Zakończony',
+}
+
+export const ROLES = {
+  user: 'Ty',
+  orchestrator: 'Orkiestrator',
+  analyst: 'Analityk',
+  developer: 'Developer',
+  reviewer: 'Code reviewer',
+  tester: 'Tester',
+  system: 'Fabryka',
+}
+
+export const fmtK = (n) => (n ? `${Math.round(n / 1000)}k` : '–')
+
+export const fmtTime = (t) => (t ? new Date(t).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '')

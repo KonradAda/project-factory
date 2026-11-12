@@ -1,0 +1,19 @@
+# dane robocze Fabryki – lokalne (czaty, logi agentów, sesje, wklejone obrazy, cache)
+# wersjonujemy tylko konfigurację agentów: prompty ról, Standard projektu i ustawienia
+data/*
+!data/prompts/
+!data/config.json
+
+# projekty budowane przez Fabrykę – każdy ma własne repozytorium git
+workspaces/
+
+# zależności i buildy
+frontend/node_modules/
+frontend/dist/
+backend/factory.exe
+
+# ustawienia tego komputera
+factory.local.env
+
+# paczki z pack.ps1
+*.zip
