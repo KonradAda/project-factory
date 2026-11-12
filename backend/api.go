@@ -146,6 +146,23 @@ func (a *App) routes(mux *http.ServeMux) {
 		writeJSON(w, 202, map[string]string{"ok": "1"})
 	}))
 
+	// zadania w tle
+	mux.HandleFunc("POST /api/projects/{id}/jobs/{jid}/cancel", a.withProject(func(w http.ResponseWriter, r *http.Request, s *ProjectStore) {
+		if !a.cancelJob(r.PathValue("jid")) {
+			fail(w, 409, "zadanie nie działa")
+			return
+		}
+		writeJSON(w, 200, map[string]string{"ok": "1"})
+	}))
+	mux.HandleFunc("GET /api/projects/{id}/jobs/{jid}/log", a.withProject(func(w http.ResponseWriter, r *http.Request, s *ProjectStore) {
+		jid := r.PathValue("jid")
+		if st := s.Snapshot(); st.Job(jid) == nil {
+			fail(w, 404, "brak zadania")
+			return
+		}
+		writeJSON(w, 200, map[string]string{"log": tailFile(a.jobLogPath(r.PathValue("id"), jid), 200)})
+	}))
+
 	mux.HandleFunc("GET /api/projects/{id}/uploads/{name}", a.withProject(func(w http.ResponseWriter, r *http.Request, s *ProjectStore) {
 		a.serveUpload(w, r)
 	}))

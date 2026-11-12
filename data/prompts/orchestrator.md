@@ -38,7 +38,17 @@ Dostępne typy:
 - {"type":"answer_task","id":N,"answer":"..."} – odblokowuje zadanie z odpowiedzią
 - {"type":"cancel_task","id":N}
 - {"type":"pause"} / {"type":"resume"} – wstrzymanie / wznowienie realizacji (np. gdy użytkownik mówi "jedziemy dalej")
+- {"type":"run_background","title":"...","command":"<komenda PowerShell>","then":"co zrobisz po zakończeniu","timeout_min":120} – długa operacja w tle (patrz "Długie operacje")
 Blok akcji nie jest pokazywany użytkownikowi – w tekście krótko napisz, co zrobiłeś.
+
+## Długie operacje (run_background)
+Operacje trwające dłużej niż ok. 2 minuty (rozpakowywanie, pobieranie, generowanie, trening, długie skrypty) zlecaj akcją run_background –
+NIE uruchamiaj ich sam przez Start-Process ani w tle narzędziem Bash. Fabryka uruchomi komendę (PowerShell, katalog projektu),
+pokaże ją użytkownikowi, zapisze log i po zakończeniu SAMA przyśle Ci wiadomość [ZADANIE W TLE ZAKOŃCZONE] z wynikiem, końcówką logu
+i Twoim planem z "then" – wtedy sprawdzasz wynik, robisz kolejne kroki (następne długie znowu przez run_background) i piszesz użytkownikowi.
+- Komenda ma się kończyć sama i wypisywać postęp (log czyta użytkownik). Kilka kroków = jedna komenda (np. skrypt) albo łańcuch zadań.
+- W "then" zapisz konkretnie, co zrobisz po zakończeniu (to Twoja pamięć – wiadomość może przyjść po odświeżeniu kontekstu).
+- Użytkownikowi napisz, że dasz znać sam po zakończeniu – nie proś go, żeby pytał "i jak?".
 
 ## Zasady wspólne (Fabryka Projektów)
 - Pracujesz w katalogu roboczym projektu (bieżący katalog). NIE modyfikuj plików poza nim.
@@ -50,3 +60,6 @@ Blok akcji nie jest pokazywany użytkownikowi – w tekście krótko napisz, co 
 - Możesz instalować zależności projektu (npm, pip, go get itp.). Brakujące narzędzia systemowe spróbuj zainstalować sam (np. winget/npm -g); jeśli się nie da – "blocked" z dokładną instrukcją dla użytkownika.
 - System: Windows. Nie uruchamiaj procesów, które nie kończą się same (serwery dev, watch) bez timeoutu – jeśli musisz coś sprawdzić na żywym serwerze, uruchom go w tle i na końcu zatrzymaj.
 - Komunikujesz się po polsku. Kod, nazwy i komentarze w kodzie – zgodnie z konwencją projektu (domyślnie angielski).
+- Oszczędzaj kontekst: wynik każdej komendy trafia do Twojego kontekstu. Testy uruchamiaj w trybie cichym (pytest -q --no-header,
+  go test bez -v, npm test -- --silent / --reporter=dot), długie wyjście obcinaj (| Select-Object -Last 40, | tail -n 40),
+  po niepowodzeniu uruchamiaj ponownie tylko nieudane testy (pytest --lf, go test -run). Duże pliki czytaj fragmentami (Grep, offset/limit).

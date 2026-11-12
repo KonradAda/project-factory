@@ -92,8 +92,18 @@ type Task struct {
 	Conflicts []string  `json:"conflicts,omitempty"` // pliki z konfliktem scalania do rozwiązania przez developera
 	Comments  []Comment `json:"comments"`
 	Runs      []string  `json:"runs"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	// Sessions – ostatnia sesja Claude per rola (developer/reviewer); przy kolejnej próbie zadania sesja jest wznawiana
+	// z samymi nowymi uwagami zamiast od zera (agent zna już kod – mniej tokenów)
+	Sessions  map[string]StageSession `json:"sessions,omitempty"`
+	CreatedAt time.Time               `json:"createdAt"`
+	UpdatedAt time.Time               `json:"updatedAt"`
+}
+
+type StageSession struct {
+	ID       string  `json:"id"`
+	Context  int     `json:"context"`  // rozmiar kontekstu sesji po ostatnim uruchomieniu
+	Comments int     `json:"comments"` // liczba wpisów w historii zadania w chwili startu tego uruchomienia
+	Cost     float64 `json:"cost"`     // koszt narastający sesji (CLI raportuje go łącznie dla wznowionej sesji)
 }
 
 type Run struct {
@@ -130,6 +140,7 @@ type State struct {
 	Messages []Message `json:"messages"`
 	Tasks    []*Task   `json:"tasks"`
 	Runs     []*Run    `json:"runs"`
+	Jobs     []*BgJob  `json:"jobs,omitempty"` // zadania w tle zlecone przez orkiestratora
 }
 
 func (st *State) Task(id int) *Task {

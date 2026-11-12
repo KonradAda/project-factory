@@ -267,3 +267,10 @@ button.stat.clickable:hover { border-color: var(--accent); }
 .composer textarea { resize: vertical; }
 .composer-tools { display: flex; gap: 6px; }
 .composer-tools .icon-btn { padding-left: 10px; padding-right: 10px; }
+
+/* zadania w tle */
+.jobs-bar { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.job { border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; background: var(--code); }
+.job-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.job-head .spacer { flex: 1; }
+.job-log { max-height: 240px; overflow: auto; font-size: 12px; margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; }

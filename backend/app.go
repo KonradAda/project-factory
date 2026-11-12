@@ -177,6 +177,7 @@ func (a *App) Load() error {
 		if sid := s.Snapshot().Project.OrchSession; sid != "" {
 			a.backupSession(st.Project.ID, a.workspace(s.Snapshot()), sid)
 		}
+		a.recoverJobs(st.Project.ID)
 	}
 	return nil
 }
@@ -335,6 +336,7 @@ func boardContext(st State) string {
 			sb.WriteString("\n")
 		}
 	}
+	sb.WriteString(jobsContext(st))
 	sb.WriteString("[/KONTEKST FABRYKI]\n\n")
 	return sb.String()
 }
@@ -558,6 +560,10 @@ type Action struct {
 	Role        string   `json:"role"`
 	DependsOn   []int    `json:"depends_on"`
 	Answer      string   `json:"answer"`
+	// run_background
+	Command    string `json:"command"`
+	Then       string `json:"then"`
+	TimeoutMin int    `json:"timeout_min"`
 }
 
 var actionsRe = regexp.MustCompile(`(?s)<factory-actions>(.*?)</factory-actions>`)
@@ -633,6 +639,8 @@ func (a *App) applyAction(st *State, act Action) (string, bool) {
 			go a.engine.Stop(st.Project.ID)
 			return "wstrzymano realizację", false
 		}
+	case "run_background":
+		return a.newBackgroundJob(st, act), false
 	case "resume":
 		if hasOpenTasks(st) {
 			st.Project.Phase = "running"

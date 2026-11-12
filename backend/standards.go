@@ -17,10 +17,20 @@ const standardsKey = "standards"
 
 func (a *App) standardsPath() string { return filepath.Join(a.promptsDir, standardsKey+".md") }
 
+const (
+	orchPauseLine     = "- {\"type\":\"pause\"} / {\"type\":\"resume\"} – wstrzymanie / wznowienie realizacji (np. gdy użytkownik mówi \"jedziemy dalej\")\n"
+	orchActionsFooter = "Blok akcji nie jest pokazywany użytkownikowi – w tekście krótko napisz, co zrobiłeś.\n"
+)
+
 // promptMigrations – zamiany w zapisanych promptach ról (data/prompts/<rola>.md) przy przejściu na "Standard projektu".
 // Działają tylko na fragmentach, których użytkownik nie zmienił – edytowane fragmenty zostają bez zmian.
 var promptMigrations = [][2]string{
 	{legacyCommonRules, commonRules},
+	// zadania w tle (tylko prompt orkiestratora)
+	{orchPauseLine + orchActionsFooter, orchPauseLine + backgroundActionLine + "\n" + orchActionsFooter + backgroundSection},
+	// v2 → v3: zasada oszczędnych wyników komend
+	{"- Komunikujesz się po polsku. Kod, nazwy i komentarze w kodzie – zgodnie z konwencją projektu (domyślnie angielski).\n",
+		"- Komunikujesz się po polsku. Kod, nazwy i komentarze w kodzie – zgodnie z konwencją projektu (domyślnie angielski).\n" + quietOutputRule + "\n"},
 	{"- Gdy zmienia się sposób uruchamiania/testowania – zaktualizuj CLAUDE.md (i README).",
 		"- Gdy zmienia się sposób instalacji/uruchamiania/testowania albo konfiguracja – zaktualizuj docs/SETUP.md, wzór konfiguracji (*.example),\n  skrypty w scripts/ i komendy w CLAUDE.md. Trzymaj się \"Standardu projektu\"."},
 	{"Wynik zapisujesz jako dokumenty w docs/ (np. docs/analysis/<temat>.md) i aktualizujesz docs/SPEC.md oraz CLAUDE.md, jeśli trzeba.",

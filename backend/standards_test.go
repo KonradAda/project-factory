@@ -104,3 +104,38 @@ func TestClaudeMDSizeNote(t *testing.T) {
 		t.Error("brak ostrzeżenia dla dużego pliku")
 	}
 }
+
+func TestFollowupPromptOnlyNewEntries(t *testing.T) {
+	task := &Task{ID: 7, Title: "X", Attempts: 1, Comments: []Comment{
+		{Author: "developer", Text: "✅ zrobione v1"},
+		{Author: "reviewer", Text: "❌ stara uwaga"},
+		{Author: "developer", Text: "✅ poprawione v2"},
+		{Author: "reviewer", Text: "❌ NOWA UWAGA"},
+	}}
+	dev := followupPrompt(task, "developer", 2)
+	if !strings.Contains(dev, "NOWA UWAGA") || strings.Contains(dev, "stara uwaga") || strings.Contains(dev, "poprawione v2") {
+		t.Errorf("developer – zła historia:\n%s", dev)
+	}
+	rev := followupPrompt(task, "reviewer", 1)
+	if strings.Contains(rev, "zrobione") || strings.Contains(rev, "poprawione v2") || strings.Contains(rev, "stara uwaga") {
+		t.Errorf("reviewer widzi samoocenę developera albo własny werdykt:\n%s", rev)
+	}
+	if !strings.Contains(rev, verdictInstruction) {
+		t.Error("brak instrukcji werdyktu")
+	}
+}
+
+func TestCanResumeStage(t *testing.T) {
+	task := &Task{Comments: make([]Comment, 3)}
+	ok := StageSession{ID: "s", Context: 50_000, Comments: 2}
+	if !canResumeStage("developer", task, ok) || canResumeStage("tester", task, ok) {
+		t.Error("rola")
+	}
+	if canResumeStage("developer", task, StageSession{ID: "s", Context: resumeContextLimit + 1}) {
+		t.Error("za duży kontekst")
+	}
+	task.Conflicts = []string{"a.go"}
+	if canResumeStage("developer", task, ok) {
+		t.Error("konflikt scalania – powinien być świeży start")
+	}
+}

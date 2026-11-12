@@ -433,6 +433,7 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 	ws := a.workspace(st)
 	dir := ws
 	prompt := stagePrompt(st, t, role)
+	var fullPrompt string // pełne polecenie – zapas, gdy wznowienie sesji się nie uda
 	if t.Mode == modeWorktree {
 		wt, werr := a.ensureWorktree(pid, taskID)
 		if werr != nil {
@@ -448,6 +449,14 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 		t = st.Task(taskID)
 		prompt += worktreeNote(t, currentBranch(ws))
 	}
+	fullPrompt = prompt
+	// kolejna próba: wznowienie poprzedniej sesji tej roli z samymi nowymi wpisami historii
+	resume, prevCost := false, 0.0
+	startComments := len(t.Comments)
+	if prev, ok := t.Sessions[role]; ok && canResumeStage(role, t, prev) && claudeSessionExists(dir, prev.ID) {
+		session, resume, prevCost = prev.ID, true, prev.Cost
+		prompt = followupPrompt(t, role, prev.Comments)
+	}
 
 	s.Update(func(st *State) {
 		tt := st.Task(taskID)
@@ -459,19 +468,38 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 			Text: fmt.Sprintf("%s pracuje nad #%d %s", roleLabel(role), taskID, t.Title)})
 	})
 
-	res, err := a.runClaude(ctx, ClaudeRequest{
+	req := ClaudeRequest{
 		Dir: dir, Model: rc.Model, Effort: rc.Effort, SystemPromptFile: a.systemPromptFile(role), Tools: rc.Tools,
-		Prompt: prompt, SessionID: session, Schema: verdictSchema, OnEvent: a.logger(pid, runID),
-	})
+		Prompt: prompt, SessionID: session, Resume: resume, Schema: verdictSchema, OnEvent: a.logger(pid, runID),
+	}
+	res, err := a.runClaude(ctx, req)
+	if resume && ctx.Err() == nil && (err != nil || (res != nil && res.IsError && !res.RateLimited)) {
+		// wznowienie się nie udało (np. brak pliku sesji) – próba od zera z pełnym poleceniem
+		a.logger(pid, runID)(LogEvent{T: time.Now(), Kind: "info", Text: "wznowienie sesji nieudane – start od zera"})
+		req.Resume, req.SessionID, req.Prompt = false, newUUID(), fullPrompt
+		res, err = a.runClaude(ctx, req)
+	}
 
 	finishRun := func(st *State, status, summary string) {
 		r := st.Run(runID)
 		now := time.Now()
 		r.EndedAt, r.Status, r.Summary = &now, status, summary
 		if res != nil {
-			r.CostUSD = res.CostUSD
-			st.Project.CostUSD += res.CostUSD
+			cost := res.CostUSD
+			if resume && res.SessionID == session && cost >= prevCost {
+				cost -= prevCost // CLI podaje koszt łączny wznowionej sesji – liczymy tylko ten przebieg
+			}
+			r.CostUSD = cost
+			st.Project.CostUSD += cost
 			r.Context = res.ContextTokens
+			if status == "ok" && res.SessionID != "" && resumableRole(role) {
+				if tt := st.Task(taskID); tt != nil {
+					if tt.Sessions == nil {
+						tt.Sessions = map[string]StageSession{}
+					}
+					tt.Sessions[role] = StageSession{ID: res.SessionID, Context: res.ContextTokens, Comments: startComments, Cost: res.CostUSD}
+				}
+			}
 		}
 		workers := st.Project.Workers[:0]
 		for _, w := range st.Project.Workers {
@@ -724,6 +752,7 @@ Zdecyduj (structured output):
 		case "retry":
 			tt.Attempts = 0
 			tt.Stage = 0
+			tt.Sessions = nil // nowe podejście = świeże sesje agentów
 			tt.Comments = append(tt.Comments, Comment{Author: "orchestrator", Text: "🔁 Nowe podejście: " + d.Guidance, Time: time.Now()})
 			tt.Status = idleStatus(tt)
 			st.AddMessage("orchestrator", fmt.Sprintf("🔁 Zadanie #%d: ponawiam z nowymi wskazówkami. %s", taskID, d.Reason), taskID, runID)
@@ -813,7 +842,7 @@ func stagePrompt(st State, t *Task, role string) string {
 	case "analyst":
 		sb.WriteString("Wykonaj analizę i zapisz wynik w docs/.\n")
 	}
-	sb.WriteString("\nNa koniec zwróć werdykt (structured output): status pass|fail|blocked, summary (2-5 zdań po polsku), feedback (dla fail – konkretne poprawki), question (dla blocked – pytanie do użytkownika), findings (lista uwag: severity blocker|major|minor, file, problem, fix – blocker/major oznacza odrzucenie, minor trafia do długu technicznego).")
+	sb.WriteString(verdictInstruction)
 	return sb.String()
 }
 

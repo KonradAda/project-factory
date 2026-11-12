@@ -5,6 +5,42 @@ import Markdown from './Markdown.jsx'
 const MAX_IMAGE = 10 * 1024 * 1024
 const MAX_IMAGES = 8
 
+function JobsBar({ project, jobs }) {
+  const [open, setOpen] = useState(null)
+  const [log, setLog] = useState('')
+  const running = (jobs || []).filter((j) => j.status === 'running')
+  useEffect(() => {
+    if (!open) return
+    let stop = false
+    const load = () => api.jobLog(project.id, open).then((r) => { if (!stop) setLog(r.log) }).catch(() => {})
+    load()
+    const t = setInterval(load, 3000)
+    return () => { stop = true; clearInterval(t) }
+  }, [open, project.id])
+  if (!running.length) return null
+  const cancel = async (j) => {
+    if (!confirm(`Przerwać zadanie w tle „${j.title}”?`)) return
+    try { await api.cancelJob(project.id, j.id) } catch (e) { alert(e.message) }
+  }
+  return (
+    <div className="jobs-bar">
+      {running.map((j) => (
+        <div key={j.id} className="job">
+          <div className="job-head">
+            <span className="spinner" />
+            <b>{j.title}</b>
+            <span className="muted small">w tle od {fmtTime(j.startedAt)} – orkiestrator odezwie się sam po zakończeniu</span>
+            <div className="spacer" />
+            <button type="button" onClick={() => setOpen(open === j.id ? null : j.id)}>{open === j.id ? 'Ukryj log' : 'Log'}</button>
+            <button type="button" className="danger" onClick={() => cancel(j)}>Przerwij</button>
+          </div>
+          {open === j.id && <pre className="job-log">{log || '…'}</pre>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function Chat({ state }) {
   const p = state.project
   const [text, setText] = useState('')
@@ -80,6 +116,7 @@ export default function Chat({ state }) {
         ))}
         {orchBusy && <div className="msg msg-orchestrator"><span className="spinner" /> {p.busy}</div>}
       </div>
+      <JobsBar project={p} jobs={state.jobs} />
       {err && <div className="error">{err}</div>}
       {images.length > 0 && (
         <div className="attach-row">

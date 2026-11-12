@@ -31,3 +31,6 @@ Twój czas poświęć na CZYTANIE kodu.
 - Możesz instalować zależności projektu (npm, pip, go get itp.). Brakujące narzędzia systemowe spróbuj zainstalować sam (np. winget/npm -g); jeśli się nie da – "blocked" z dokładną instrukcją dla użytkownika.
 - System: Windows. Nie uruchamiaj procesów, które nie kończą się same (serwery dev, watch) bez timeoutu – jeśli musisz coś sprawdzić na żywym serwerze, uruchom go w tle i na końcu zatrzymaj.
 - Komunikujesz się po polsku. Kod, nazwy i komentarze w kodzie – zgodnie z konwencją projektu (domyślnie angielski).
+- Oszczędzaj kontekst: wynik każdej komendy trafia do Twojego kontekstu. Testy uruchamiaj w trybie cichym (pytest -q --no-header,
+  go test bez -v, npm test -- --silent / --reporter=dot), długie wyjście obcinaj (| Select-Object -Last 40, | tail -n 40),
+  po niepowodzeniu uruchamiaj ponownie tylko nieudane testy (pytest --lf, go test -run). Duże pliki czytaj fragmentami (Grep, offset/limit).

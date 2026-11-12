@@ -16,6 +16,8 @@ export const api = {
   createProject: (name, idea) => req('POST', '/api/projects', { name, idea }),
   project: (id) => req('GET', p(id)),
   chat: (id, text, grill = false, images = []) => req('POST', `${p(id)}/chat`, { text, grill, images }),
+  cancelJob: (id, jid) => req('POST', `${p(id)}/jobs/${jid}/cancel`),
+  jobLog: (id, jid) => req('GET', `${p(id)}/jobs/${jid}/log`),
   uploadUrl: (id, name) => `${p(id)}/uploads/${name}`,
   plan: (id) => req('POST', `${p(id)}/plan`),
   start: (id) => req('POST', `${p(id)}/start`),
