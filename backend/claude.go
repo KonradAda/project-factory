@@ -44,6 +44,22 @@ type ClaudeResult struct {
 	ResetsAt    int64
 	// rozmiar kontekstu przy ostatnim wywołaniu modelu (input + cache) – miara "ciężkości" sesji
 	ContextTokens int
+	// zużycie tokenów w tym wywołaniu CLI (suma usage z wyników; bez wyniku – z wiadomości asystenta)
+	Tokens Tokens
+}
+
+type usageJSON struct {
+	Input       int `json:"input_tokens"`
+	CacheRead   int `json:"cache_read_input_tokens"`
+	CacheCreate int `json:"cache_creation_input_tokens"`
+	Output      int `json:"output_tokens"`
+}
+
+func (u *usageJSON) tokens() Tokens {
+	if u == nil {
+		return Tokens{}
+	}
+	return Tokens{Input: u.Input, CacheCreate: u.CacheCreate, CacheRead: u.CacheRead, Output: u.Output}
 }
 
 type streamMsg struct {
@@ -61,6 +77,7 @@ type streamMsg struct {
 	Result     string          `json:"result"`
 	Structured json.RawMessage `json:"structured_output"`
 	TotalCost  float64         `json:"total_cost_usd"`
+	Usage      *usageJSON      `json:"usage"`
 	APIError   any             `json:"api_error_status"`
 }
 
@@ -129,6 +146,19 @@ func (a *App) runClaude(ctx context.Context, req ClaudeRequest) (*ClaudeResult, 
 
 	res := &ClaudeResult{SessionID: req.SessionID}
 	gotResult := false
+	// zapas na wypadek braku wyniku (przerwanie): usage z wiadomości asystenta, per id wiadomości
+	// (CLI wysyła tę samą wiadomość kilka razy – po jednym bloku treści)
+	msgUsage := map[string]Tokens{}
+	var resultTokens Tokens
+	defer func() {
+		if gotResult {
+			res.Tokens = resultTokens
+			return
+		}
+		for _, t := range msgUsage {
+			res.Tokens.add(t)
+		}
+	}()
 	handle := func(line []byte) {
 		if len(bytes.TrimSpace(line)) > 0 {
 			var m streamMsg
@@ -138,6 +168,15 @@ func (a *App) runClaude(ctx context.Context, req ClaudeRequest) (*ClaudeResult, 
 				}
 				switch m.Type {
 				case "assistant", "user":
+					if m.Type == "assistant" {
+						var u struct {
+							ID    string     `json:"id"`
+							Usage *usageJSON `json:"usage"`
+						}
+						if json.Unmarshal(m.Message, &u) == nil && u.ID != "" && u.Usage != nil {
+							msgUsage[u.ID] = u.Usage.tokens()
+						}
+					}
 					if m.ParentToolUse != nil && *m.ParentToolUse != "" {
 						break // pomijamy wewnętrzne wiadomości subagentów
 					}
@@ -187,6 +226,7 @@ func (a *App) runClaude(ctx context.Context, req ClaudeRequest) (*ClaudeResult, 
 						res.Structured = m.Structured
 					}
 					gotResult = true
+					resultTokens.add(m.Usage.tokens()) // usage w wyniku dotyczy tylko tego wywołania (też przy --resume)
 					if m.TotalCost > res.CostUSD {
 						res.CostUSD = m.TotalCost
 					}

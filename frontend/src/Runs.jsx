@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { api, ROLES, fmtTime, fmtK } from './api.js'
+import { api, ROLES, fmtTime, fmtK, fmtTok, tokTotal, tokTitle } from './api.js'
 
 export function LogView({ projectId, runId, live }) {
   const [events, setEvents] = useState([])
@@ -93,7 +93,7 @@ export default function Runs({ state, liveLogs }) {
         <div key={r.id} className="run">
           <div className="run-head" onClick={() => setOpen(open === r.id ? null : r.id)}>
             <span className={`status status-${r.status}`}>{r.status}</span>{' '}
-            <b>{ROLES[r.role] || r.role}</b> · {KINDS[r.kind] || r.kind}{r.taskId ? ` #${r.taskId}` : ''} · {r.model} · {fmtTime(r.startedAt)} · ${r.costUsd.toFixed(3)} · ctx {fmtK(r.contextTokens)}{' '}
+            <b>{ROLES[r.role] || r.role}</b> · {KINDS[r.kind] || r.kind}{r.taskId ? ` #${r.taskId}` : ''} · {r.model} · {fmtTime(r.startedAt)} · ${r.costUsd.toFixed(3)}{r.tokens && <span title={tokTitle(r.tokens)}> · {fmtTok(tokTotal(r.tokens))} tok.</span>} · ctx {fmtK(r.contextTokens)}{' '}
             <span className="muted">{r.summary?.slice(0, 140)}</span>
           </div>
           {open === r.id && <LogView projectId={state.project.id} runId={r.id} live={liveLogs[r.id]} />}

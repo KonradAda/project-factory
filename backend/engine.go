@@ -492,6 +492,10 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 			r.CostUSD = cost
 			st.Project.CostUSD += cost
 			r.Context = res.ContextTokens
+			if res.Tokens.total() > 0 {
+				tk := res.Tokens
+				r.Tokens = &tk
+			}
 			if status == "ok" && res.SessionID != "" && resumableRole(role) {
 				if tt := st.Task(taskID); tt != nil {
 					if tt.Sessions == nil {
@@ -607,7 +611,7 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 				s.Update(func(st *State) {
 					finishRun(st, "ok", v.Summary)
 					tt := st.Task(taskID)
-					tt.Comments = append(tt.Comments, Comment{Author: role, Text: "✅ " + v.Summary, Time: time.Now()})
+					tt.Comments = append(tt.Comments, Comment{Author: role, Text: "✅ " + v.Summary, Time: time.Now(), RunID: runID})
 					tt.Status, tt.Question = "blocked", fmt.Sprintf("Zadanie przeszło wszystkie etapy, ale scalenie gałęzi %s nie powiodło się: %s. Napraw repozytorium (workspaces/%s) i odpowiedz, żeby ponowić.", t.Branch, merr.Error(), st.Project.Workspace)
 					tt.Stage = len(tt.Pipeline) - 1
 					st.AddMessage("system", fmt.Sprintf("❓ Zadanie #%d „%s”: %s", taskID, tt.Title, tt.Question), taskID, runID)
@@ -618,7 +622,7 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 				s.Update(func(st *State) {
 					finishRun(st, "ok", v.Summary)
 					tt := st.Task(taskID)
-					tt.Comments = append(tt.Comments, Comment{Author: role, Text: "✅ " + v.Summary, Time: time.Now()},
+					tt.Comments = append(tt.Comments, Comment{Author: role, Text: "✅ " + v.Summary, Time: time.Now(), RunID: runID},
 						Comment{Author: "system", Text: "⚠ Konflikt przy scalaniu z główną gałęzią (w międzyczasie scalono inne zadania). Pliki:\n- " +
 							strings.Join(conflicts, "\n- ") + "\n\nZadanie wraca do pierwszego etapu – trzeba rozwiązać konflikty.", Time: time.Now()})
 					tt.Conflicts = conflicts
@@ -647,7 +651,7 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 			} else if fb := strings.TrimSpace(v.Feedback); fb != "" {
 				text += "\n\n" + fb
 			}
-			tt.Comments = append(tt.Comments, Comment{Author: role, Text: text, Time: time.Now()})
+			tt.Comments = append(tt.Comments, Comment{Author: role, Text: text, Time: time.Now(), RunID: runID})
 			tt.Stage++
 			if tt.Stage >= len(tt.Pipeline) {
 				tt.Status = "done"
@@ -680,7 +684,7 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 			finishRun(st, "ok", "zablokowane: "+v.Summary)
 			tt := st.Task(taskID)
 			tt.Status, tt.Question = "blocked", q
-			tt.Comments = append(tt.Comments, Comment{Author: role, Text: "❓ " + q, Time: time.Now()})
+			tt.Comments = append(tt.Comments, Comment{Author: role, Text: "❓ " + q, Time: time.Now(), RunID: runID})
 			st.AddMessage(role, fmt.Sprintf("❓ Zadanie #%d „%s” wymaga Twojej decyzji:\n%s", tt.ID, tt.Title, q), tt.ID, runID)
 		})
 		return nil

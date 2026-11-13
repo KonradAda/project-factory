@@ -475,6 +475,10 @@ func (a *App) orchestratorRun(pid, kind, prompt, schema string, taskID int) (*Cl
 			}
 			r.CostUSD = delta
 			st.Project.CostUSD += delta
+			if res.Tokens.total() > 0 {
+				tk := res.Tokens
+				r.Tokens = &tk
+			}
 			if res.ContextTokens > 0 {
 				r.Context = res.ContextTokens
 				st.Project.OrchContextTokens = res.ContextTokens

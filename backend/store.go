@@ -67,6 +67,7 @@ type Comment struct {
 	Author string    `json:"author"`
 	Text   string    `json:"text"`
 	Time   time.Time `json:"time"`
+	RunID  string    `json:"runId,omitempty"` // uruchomienie agenta, które dodało wpis (do pokazania zużytych tokenów)
 }
 
 type Task struct {
@@ -117,6 +118,7 @@ type Run struct {
 	Summary   string     `json:"summary"`
 	CostUSD   float64    `json:"costUsd"`
 	Context   int        `json:"contextTokens"`
+	Tokens    *Tokens    `json:"tokens,omitempty"` // zużycie tokenów w tym uruchomieniu
 	StartedAt time.Time  `json:"startedAt"`
 	EndedAt   *time.Time `json:"endedAt,omitempty"`
 }
@@ -315,3 +317,20 @@ func trunc(s string, n int) string {
 	}
 	return string(r[:n]) + "…"
 }
+
+// Tokens – zużycie tokenów jednego uruchomienia agenta (wg usage z wyniku CLI).
+type Tokens struct {
+	Input       int `json:"input"`       // wejście bez cache
+	CacheCreate int `json:"cacheCreate"` // zapis do cache (wejście)
+	CacheRead   int `json:"cacheRead"`   // odczyt z cache (wejście, tanie)
+	Output      int `json:"output"`      // wyjście (w tym myślenie)
+}
+
+func (t *Tokens) add(o Tokens) {
+	t.Input += o.Input
+	t.CacheCreate += o.CacheCreate
+	t.CacheRead += o.CacheRead
+	t.Output += o.Output
+}
+
+func (t Tokens) total() int { return t.Input + t.CacheCreate + t.CacheRead + t.Output }

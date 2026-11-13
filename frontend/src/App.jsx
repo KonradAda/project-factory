@@ -89,6 +89,8 @@ export default function App() {
   const [state, setState] = useState(null)
   const [liveLogs, setLiveLogs] = useState({})
   const [usage, setUsage] = useState(null)
+  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('sidebarCollapsed') === '1' } catch { return false } })
+  const toggleSidebar = () => setCollapsed((c) => { try { localStorage.setItem('sidebarCollapsed', c ? '0' : '1') } catch {} return !c })
   const viewRef = useRef(view)
   viewRef.current = view
 
@@ -153,8 +155,24 @@ export default function App() {
 
   return (
     <div className="layout">
+      {collapsed ? (
+      <aside className="sidebar collapsed">
+        <button className="nav icon" onClick={toggleSidebar} title="Rozwiń panel">»</button>
+        <button className={view === 'new' ? 'nav icon active' : 'nav icon'} onClick={() => go('new')} title="Nowy projekt">+</button>
+        {projects.map((p) => (
+          <button key={p.id} className={view === p.id ? 'nav icon active' : 'nav icon'} onClick={() => go(p.id)} title={`${p.name} – ${PHASES[p.phase] || p.phase}`}>
+            {(p.name || '?').slice(0, 2)}{p.busy || p.workers?.length ? <span className="icon-dot" /> : null}
+          </button>
+        ))}
+        <div className="spacer" />
+        <button className={view === 'settings' ? 'nav icon active' : 'nav icon'} onClick={() => go('settings')} title="Ustawienia agentów">⚙</button>
+      </aside>
+      ) : (
       <aside className="sidebar">
-        <div className="brand">🏭 Fabryka Projektów</div>
+        <div className="brand-row">
+          <div className="brand">🏭 Fabryka Projektów</div>
+          <button className="link collapse-btn" onClick={toggleSidebar} title="Zwiń panel">«</button>
+        </div>
         <button className={view === 'new' ? 'nav active' : 'nav'} onClick={() => go('new')}>+ Nowy projekt</button>
         <div className="nav-label">Projekty</div>
         {projects.map((p) => (
@@ -165,14 +183,15 @@ export default function App() {
         ))}
         <div className="spacer" />
         <UsageWidget data={usage} onRefresh={api.refreshUsage} />
-        {toast && (
-          <div className="toast" role="alert">
-            <span>🔔 {toast}</span>
-            <button className="link" onClick={() => setToast(null)} title="Zamknij">✕</button>
-          </div>
-        )}
         <button className={view === 'settings' ? 'nav active' : 'nav'} onClick={() => go('settings')}>⚙ Ustawienia agentów</button>
       </aside>
+      )}
+      {toast && (
+        <div className="toast" role="alert">
+          <span>🔔 {toast}</span>
+          <button className="link" onClick={() => setToast(null)} title="Zamknij">✕</button>
+        </div>
+      )}
       <main className="main">
         {view === 'new' && <NewProject onCreated={(id) => { loadProjects(); go(id) }} />}
         {view === 'settings' && <Settings />}

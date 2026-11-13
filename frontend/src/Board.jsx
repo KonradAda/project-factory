@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { api, ROLES, fmtTime } from './api.js'
+import { api, ROLES, fmtTime, fmtTok, tokTotal, tokTitle, sumRuns } from './api.js'
 import Markdown from './Markdown.jsx'
 import { LogView } from './Runs.jsx'
 
@@ -12,7 +12,105 @@ const COLUMNS = [
   ['done', 'Gotowe'],
 ]
 
-function TaskCard({ t, onOpen, active }) {
+const STATUS = { todo: 'Do zrobienia', in_progress: 'W trakcie', review: 'Code review', testing: 'Testy', blocked: 'Zablokowane', done: 'Gotowe', cancelled: 'Anulowane' }
+const ROLE_ICON = { user: '🙂', orchestrator: '🧭', analyst: '🔎', developer: '💻', reviewer: '🧐', tester: '🧪', system: '🏭' }
+const STAGE_LABEL = { developer: 'Developer', reviewer: 'Review', tester: 'Testy', analyst: 'Analiza' }
+
+// etapy zadania jako kroki: zrobione ✓, bieżący podświetlony, kolejne wyszarzone
+function Stepper({ pipeline, stage, done }) {
+  return (
+    <span className="stepper">
+      {pipeline.map((r, i) => {
+        const st = done || i < stage ? 'done' : i === stage ? 'current' : 'next'
+        return (
+          <span key={i} className={`step step-${st}`}>
+            {i > 0 && <span className="step-line" />}
+            <span className="step-dot">{st === 'done' ? '✓' : i + 1}</span>
+            <span className="step-name">{STAGE_LABEL[r] || r}</span>
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
+// jeden wpis historii: awatar roli, nagłówek, treść (długie wpisy zwinięte)
+function HistoryEntry({ c, run }) {
+  const long = (c.text || '').length > 700
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <li className={`tl-item tl-${c.author}`}>
+      <span className="tl-avatar" title={ROLES[c.author] || c.author}>{ROLE_ICON[c.author] || '•'}</span>
+      <div className="tl-card">
+        <div className="tl-head">
+          <b>{ROLES[c.author] || c.author}</b>
+          <span className="muted">{fmtTime(c.time)}</span>
+          <RunTokens run={run} />
+        </div>
+        <div className={long && !expanded ? 'tl-body clamped' : 'tl-body'}>
+          <Markdown text={c.text} className="tm-text" />
+        </div>
+        {long && <button className="link tl-more" onClick={() => setExpanded(!expanded)}>{expanded ? 'Zwiń ▲' : 'Pokaż całość ▼'}</button>}
+      </div>
+    </li>
+  )
+}
+
+// uruchomienie, które dodało wpis w historii: wprost (runId) albo – dla starszych wpisów –
+// uruchomienie tej samej roli zakończone najbliżej przed wpisem (do 2 min)
+function commentRun(c, taskRuns) {
+  if (c.runId) return taskRuns.find((r) => r.id === c.runId)
+  if (!ROLES[c.author] || c.author === 'user' || c.author === 'system') return null
+  const ct = new Date(c.time).getTime()
+  let best = null
+  for (const r of taskRuns) {
+    if (r.role !== c.author || !r.endedAt) continue
+    const d = ct - new Date(r.endedAt).getTime()
+    if (d >= -5000 && d <= 120000 && (!best || d < best.d)) best = { r, d }
+  }
+  return best?.r || null
+}
+
+function RunTokens({ run }) {
+  if (!run?.tokens && !run?.costUsd) return null
+  return (
+    <span className="tok" title={tokTitle(run.tokens)}>
+      {run.tokens ? `${fmtTok(tokTotal(run.tokens))} tok.` : ''}{run.costUsd ? ` · $${run.costUsd.toFixed(2)}` : ''}
+    </span>
+  )
+}
+
+// podsumowanie zużycia na zadanie z podziałem na agentów (role)
+function TaskUsage({ runs }) {
+  if (runs.length === 0) return null
+  const roles = [...new Set(runs.map((r) => r.role))]
+  const rows = roles.map((role) => [role, sumRuns(runs.filter((r) => r.role === role))])
+  const all = sumRuns(runs)
+  const missing = runs.some((r) => !r.tokens)
+  const cells = (s) => (<>
+    <td>{s.runs}</td>
+    <td title="wejście + zapis do cache">{fmtTok(s.input + s.cacheCreate)}</td>
+    <td title="odczyt z cache (tani, ok. 10% ceny wejścia)">{fmtTok(s.cacheRead)}</td>
+    <td>{fmtTok(s.output)}</td>
+    <td title={tokTitle(s)}><b>{fmtTok(tokTotal(s))}</b></td>
+    <td>${s.cost.toFixed(2)}</td>
+  </>)
+  return (
+    <>
+      <div className="tm-label">Zużycie tokenów</div>
+      <table className="usage-table">
+        <thead><tr><th>Agent</th><th>Uruch.</th><th>Wejście</th><th>Cache (odczyt)</th><th>Wyjście</th><th>Razem</th><th>Koszt</th></tr></thead>
+        <tbody>
+          {rows.map(([role, s]) => <tr key={role}><td>{ROLES[role] || role}</td>{cells(s)}</tr>)}
+          {rows.length > 1 && <tr className="total"><td>Suma</td>{cells(all)}</tr>}
+        </tbody>
+      </table>
+      {missing && <small className="muted">Starsze uruchomienia (sprzed tej wersji) nie mają zapisanych tokenów – liczony jest tylko ich koszt.</small>}
+    </>
+  )
+}
+
+function TaskCard({ t, onOpen, active, tokens }) {
   return (
     <div className={`card ${active ? 'card-active' : ''} ${!active && t.paused && !t.held && t.status !== 'done' ? 'card-paused' : ''} ${t.held ? 'card-held' : ''}`} onClick={() => onOpen(t.id)}>
       <div className="card-head">
@@ -22,6 +120,7 @@ function TaskCard({ t, onOpen, active }) {
         {t.conflicts?.length > 0 && <span className="tag warn" title={'Konflikt scalania: ' + t.conflicts.join(', ')}>⚠ konflikt</span>}
         {t.mode === 'worktree' && <span className="tag" title={t.worktree ? 'Osobny git worktree: ' + t.branch : 'Osobny git worktree (po scaleniu usunięty)'}>⑂</span>}
         {active && <span className="spinner" />}
+        {tokens > 0 && <span className="tag" title="Tokeny zużyte na to zadanie (wszyscy agenci)">{fmtTok(tokens)}</span>}
         {t.held && <span className="tag held card-corner" title="Pominięte na razie – agenci go nie biorą, dopóki go nie przywrócisz">⏭ odłożone</span>}
         {!active && !t.held && t.paused && t.status !== 'done' && <span className="tag paused card-corner" title="Etap przerwany pauzą/restartem – po wznowieniu agent go dokończy">zatrzymane</span>}
       </div>
@@ -36,6 +135,7 @@ function TaskModal({ project, task, runs, liveLogs, onClose }) {
   const [answer, setAnswer] = useState('')
   const [comment, setComment] = useState('')
   const [openRun, setOpenRun] = useState(null)
+  const [tab, setTab] = useState('details')
   const [err, setErr] = useState('')
   const pid = project.id
   const wrap = (fn) => async (...a) => { setErr(''); try { await fn(...a) } catch (e) { setErr(e.message) } }
@@ -58,89 +158,139 @@ function TaskModal({ project, task, runs, liveLogs, onClose }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [edit, onClose])
 
+  const comments = task.comments || []
+  const editBtn = () => setEdit({ ...task, acceptanceText: (task.acceptance || []).join('\n'), depsText: (task.dependsOn || []).join(', ') })
+  const open = task.status !== 'done' && task.status !== 'cancelled'
+  const tabs = [['details', 'Szczegóły'], ['history', 'Historia', comments.length], ['runs', 'Uruchomienia i tokeny', taskRuns.length]]
+  const sendComment = wrap(async () => { await api.comment(pid, task.id, comment); setComment('') })
+
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="title-row">
-          <h3>#{task.id} {task.title}</h3>
-          <div className="spacer" />
-          <button onClick={onClose}>✕</button>
-        </div>
-        <div className="muted">
-          {ROLES[task.role]} · status: <b>{task.status}</b> · etap: {task.pipeline.join(' → ')} ({task.stage + 1 > task.pipeline.length ? 'koniec' : task.pipeline[task.stage]})
-          {task.dependsOn?.length ? ` · zależy od: ${task.dependsOn.map((d) => '#' + d).join(', ')}` : ''}
-        </div>
-        {err && <div className="error">{err}</div>}
-
-        {task.status === 'blocked' && (
-          <div className="notice">
-            <b>❓ Pytanie:</b> <Markdown text={task.question} />
-            <textarea rows={3} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Twoja odpowiedź / decyzja…" />
-            <button className="primary" disabled={!answer.trim()} onClick={wrap(async () => { await api.answer(pid, task.id, answer); setAnswer('') })}>Odpowiedz i odblokuj</button>
+      <div className="modal task-modal" onClick={(e) => e.stopPropagation()}>
+        <header className="tm-header">
+          <div className="tm-title-row">
+            <span className="tm-id">#{task.id}</span>
+            <h3 className={task.status === 'cancelled' ? 'strike' : ''}>{task.title}</h3>
+            <button className="tm-close" onClick={onClose} title="Zamknij (Esc)">✕</button>
           </div>
-        )}
-
-        {edit ? (
-          <div className="form">
-            <label>Tytuł</label>
-            <input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
-            <label>Rola</label>
-            <select value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>
-              <option value="developer">Developer (→ review → testy)</option>
-              <option value="analyst">Analityk</option>
-              <option value="tester">Tester</option>
-            </select>
-            <label>Opis</label>
-            <textarea rows={8} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
-            <label>Kryteria akceptacji (jedno na linię)</label>
-            <textarea rows={5} value={edit.acceptanceText} onChange={(e) => setEdit({ ...edit, acceptanceText: e.target.value })} />
-            <label>Zależy od (numery zadań, po przecinku)</label>
-            <input value={edit.depsText} onChange={(e) => setEdit({ ...edit, depsText: e.target.value, dependsOn: e.target.value.split(',').map((s) => parseInt(s.replace('#', ''))).filter((n) => !isNaN(n)) })} />
-            <div className="row">
-              <button className="primary" onClick={save}>Zapisz</button>
-              <button onClick={() => setEdit(null)}>Anuluj</button>
-            </div>
+          <div className="tm-meta">
+            <span className={`chip st-${task.status}`}>{STATUS[task.status] || task.status}</span>
+            <span className="chip">{ROLE_ICON[task.role]} {ROLES[task.role]}</span>
+            {task.held && <span className="chip">⏭ odłożone</span>}
+            {task.attempts > 0 && <span className="chip warn" title="nieudane próby">↺ poprawki: {task.attempts}</span>}
+            {task.dependsOn?.length > 0 && <span className="chip" title="Zależy od zadań">⛓ {task.dependsOn.map((d) => '#' + d).join(', ')}</span>}
           </div>
-        ) : (
-          <>
-            <h4>Opis</h4>
-            <Markdown text={task.description} />
-            {task.acceptance?.length > 0 && (<><h4>Kryteria akceptacji</h4><ul>{task.acceptance.map((a, i) => <li key={i}>{a}</li>)}</ul></>)}
-            <div className="row">
-              <button onClick={() => setEdit({ ...task, acceptanceText: (task.acceptance || []).join('\n'), depsText: (task.dependsOn || []).join(', ') })}>✎ Edytuj</button>
-              {task.status !== 'done' && task.status !== 'cancelled' && (task.held
+          <div className="tm-steps">
+            <Stepper pipeline={task.pipeline} stage={task.stage} done={task.status === 'done'} />
+          </div>
+          {!edit && (
+            <div className="tm-actions">
+              <button onClick={editBtn}>✎ Edytuj</button>
+              {open && (task.held
                 ? <button className="primary" title="Agenci znowu będą realizować to zadanie (od miejsca, w którym skończyli)" onClick={wrap(() => api.holdTask(pid, task.id, false))}>↩ Przywróć</button>
                 : <button title="Odłóż zadanie: jeśli agent nad nim pracuje, zostanie zatrzymany; postęp zostaje, możesz je później przywrócić" onClick={wrap(() => api.holdTask(pid, task.id, true))}>⏭ Pomiń na razie</button>)}
               <button onClick={() => setStatus('todo')}>↺ Od nowa</button>
-              <button onClick={() => setStatus('done')}>✔ Oznacz jako gotowe</button>
-              <button onClick={() => setStatus('cancelled')}>⦸ Anuluj zadanie</button>
+              {task.status !== 'done' && <button onClick={() => setStatus('done')}>✔ Oznacz jako gotowe</button>}
+              {open && <button onClick={() => setStatus('cancelled')}>⦸ Anuluj zadanie</button>}
+              <span className="spacer" />
               <button className="danger" onClick={wrap(async () => { if (confirm('Usunąć zadanie?')) { await api.deleteTask(pid, task.id); onClose() } })}>🗑 Usuń</button>
             </div>
-          </>
-        )}
+          )}
+          <nav className="tm-tabs">
+            {tabs.map(([k, label, n]) => (
+              <button key={k} className={tab === k ? 'tm-tab active' : 'tm-tab'} onClick={() => setTab(k)}>
+                {label}{n > 0 && <span className="tm-count">{n}</span>}
+              </button>
+            ))}
+          </nav>
+        </header>
 
-        <h4>Historia</h4>
-        {(task.comments || []).map((c, i) => (
-          <div key={i} className={`comment msg-${c.author}`}>
-            <div className="msg-head"><b>{ROLES[c.author] || c.author}</b> <span className="muted">{fmtTime(c.time)}</span></div>
-            <Markdown text={c.text} />
-          </div>
-        ))}
-        <div className="row">
-          <input style={{ flex: 1 }} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Dodaj uwagę dla agentów (zobaczą ją w kolejnym etapie)…" />
-          <button disabled={!comment.trim()} onClick={wrap(async () => { await api.comment(pid, task.id, comment); setComment('') })}>Dodaj</button>
-        </div>
+        <div className="tm-body">
+          {err && <div className="error">{err}</div>}
 
-        <h4>Uruchomienia agentów</h4>
-        {taskRuns.length === 0 && <div className="muted">Brak.</div>}
-        {taskRuns.map((r) => (
-          <div key={r.id} className="run">
-            <div className="run-head" onClick={() => setOpenRun(openRun === r.id ? null : r.id)}>
-              <span className={`status status-${r.status}`}>{r.status}</span> <b>{ROLES[r.role]}</b> ({r.model}) · {fmtTime(r.startedAt)} · ${r.costUsd.toFixed(3)} <span className="muted">{r.summary?.slice(0, 120)}</span>
+          {task.status === 'blocked' && (
+            <section className="tm-card tm-question">
+              <div className="tm-label">❓ Agent czeka na Twoją decyzję</div>
+              <Markdown text={task.question} className="tm-text" />
+              <textarea rows={3} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Twoja odpowiedź / decyzja…" />
+              <div><button className="primary" disabled={!answer.trim()} onClick={wrap(async () => { await api.answer(pid, task.id, answer); setAnswer('') })}>Odpowiedz i odblokuj</button></div>
+            </section>
+          )}
+
+          {tab === 'details' && (edit ? (
+            <div className="form tm-card">
+              <label>Tytuł</label>
+              <input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
+              <label>Rola</label>
+              <select value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>
+                <option value="developer">Developer (→ review → testy)</option>
+                <option value="analyst">Analityk</option>
+                <option value="tester">Tester</option>
+              </select>
+              <label>Opis</label>
+              <textarea rows={10} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
+              <label>Kryteria akceptacji (jedno na linię)</label>
+              <textarea rows={6} value={edit.acceptanceText} onChange={(e) => setEdit({ ...edit, acceptanceText: e.target.value })} />
+              <label>Zależy od (numery zadań, po przecinku)</label>
+              <input value={edit.depsText} onChange={(e) => setEdit({ ...edit, depsText: e.target.value, dependsOn: e.target.value.split(',').map((x) => parseInt(x.replace('#', ''))).filter((n) => !isNaN(n)) })} />
+              <div className="row">
+                <button className="primary" onClick={save}>Zapisz</button>
+                <button onClick={() => setEdit(null)}>Anuluj</button>
+              </div>
             </div>
-            {openRun === r.id && <LogView projectId={pid} runId={r.id} live={liveLogs[r.id]} />}
-          </div>
-        ))}
+          ) : (
+            <>
+              <section className="tm-section">
+                <div className="tm-label">Opis</div>
+                <Markdown text={task.description} className="tm-text" />
+              </section>
+              {task.acceptance?.length > 0 && (
+                <section className="tm-section">
+                  <div className="tm-label">Kryteria akceptacji <span className="tm-label-n">{task.acceptance.length}</span></div>
+                  <ul className="tm-checklist">
+                    {task.acceptance.map((a, i) => (
+                      <li key={i} className={task.status === 'done' ? 'met' : ''}>
+                        <span className="tm-check">{task.status === 'done' ? '✓' : ''}</span>
+                        <Markdown text={a} className="tm-text" />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          ))}
+
+          {tab === 'history' && (
+            <>
+              {comments.length === 0 && <div className="muted tm-empty">Brak wpisów.</div>}
+              <ol className="timeline">
+                {comments.map((c, i) => <HistoryEntry key={i} c={c} run={commentRun(c, taskRuns)} />)}
+              </ol>
+              <div className="tm-composer">
+                <textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && comment.trim()) sendComment() }}
+                  placeholder="Dodaj uwagę dla agentów – zobaczą ją w kolejnym etapie (Ctrl+Enter wysyła)…" />
+                <button className="primary" disabled={!comment.trim()} onClick={sendComment}>Dodaj</button>
+              </div>
+            </>
+          )}
+
+          {tab === 'runs' && (
+            <>
+              <TaskUsage runs={taskRuns} />
+              <div className="tm-label" style={{ marginTop: 20 }}>Uruchomienia agentów</div>
+              {taskRuns.length === 0 && <div className="muted tm-empty">Brak.</div>}
+              {taskRuns.map((r) => (
+                <div key={r.id} className="run">
+                  <div className="run-head" onClick={() => setOpenRun(openRun === r.id ? null : r.id)}>
+                    <span className={`status status-${r.status}`}>{r.status}</span> <b>{ROLES[r.role]}</b> <span className="muted">({r.model}) · {fmtTime(r.startedAt)}</span> · ${r.costUsd.toFixed(3)}{r.tokens && <span title={tokTitle(r.tokens)}> · {fmtTok(tokTotal(r.tokens))} tok.</span>} <span className="muted">{r.summary?.slice(0, 120)}</span>
+                  </div>
+                  {openRun === r.id && <LogView projectId={pid} runId={r.id} live={liveLogs[r.id]} />}
+                </div>
+              ))}
+            </>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -176,18 +326,20 @@ export default function Board({ state, liveLogs }) {
   const p = state.project
   const activeTasks = new Set((p.workers || []).map((w) => w.taskId))
   const task = state.tasks.find((t) => t.id === open)
+  const taskTokens = {}
+  for (const r of state.runs) if (r.taskId && r.tokens) taskTokens[r.taskId] = (taskTokens[r.taskId] || 0) + tokTotal(r.tokens)
   const byCol = (c) => state.tasks.filter((t) => (c === 'done' ? t.status === 'done' || t.status === 'cancelled' : t.status === c))
 
   return (
-    <div>
-      {p.planSummary && <div className="panel"><b>Plan:</b> <span className="pre">{p.planSummary}</span></div>}
+    <div className="board-wrap">
+      {p.planSummary && <div className="panel plan-summary"><b>Plan:</b> <span className="pre">{p.planSummary}</span></div>}
       <div className="row"><button onClick={() => setAdding(!adding)}>+ Dodaj zadanie</button></div>
       {adding && <NewTaskForm pid={p.id} onDone={() => setAdding(false)} />}
       <div className="board">
         {COLUMNS.map(([c, label]) => (
           <div key={c} className={`column col-${c}`}>
             <div className="col-head">{label} <span className="muted">{byCol(c).length}</span></div>
-            {byCol(c).map((t) => <TaskCard key={t.id} t={t} onOpen={setOpen} active={activeTasks.has(t.id)} />)}
+            {byCol(c).map((t) => <TaskCard key={t.id} t={t} onOpen={setOpen} active={activeTasks.has(t.id)} tokens={taskTokens[t.id]} />)}
           </div>
         ))}
       </div>

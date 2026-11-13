@@ -62,6 +62,22 @@ export const ROLES = {
   system: 'Fabryka',
 }
 
+// liczba tokenów w skrócie: 950, 12k, 1.4M
+export const fmtTok = (n) => (!n ? '0' : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`)
+export const tokTotal = (t) => (t ? t.input + t.cacheCreate + t.cacheRead + t.output : 0)
+export const tokTitle = (t) => t ? `Tokeny razem: ${tokTotal(t).toLocaleString('pl-PL')}
+• wejście: ${t.input.toLocaleString('pl-PL')}
+• zapis do cache: ${t.cacheCreate.toLocaleString('pl-PL')}
+• odczyt z cache: ${t.cacheRead.toLocaleString('pl-PL')}
+• wyjście: ${t.output.toLocaleString('pl-PL')}` : ''
+// suma tokenów i kosztu dla listy uruchomień
+export const sumRuns = (runs) => runs.reduce((a, r) => {
+  const t = r.tokens
+  if (t) { a.input += t.input; a.cacheCreate += t.cacheCreate; a.cacheRead += t.cacheRead; a.output += t.output }
+  a.cost += r.costUsd || 0
+  a.runs += 1
+  return a
+}, { input: 0, cacheCreate: 0, cacheRead: 0, output: 0, cost: 0, runs: 0 })
 export const fmtK = (n) => (n ? `${Math.round(n / 1000)}k` : '–')
 
 export const fmtTime = (t) => (t ? new Date(t).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '')
