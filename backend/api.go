@@ -237,6 +237,9 @@ func (a *App) routes(mux *http.ServeMux) {
 			st.Project.PauseRequested, st.Project.PauseAfterTasks = false, nil
 			st.Project.PauseReason = ""
 			st.Project.PausedUntil = 0
+			if strings.HasPrefix(st.Project.Busy, limitWaitLabel) {
+				st.Project.Busy = "" // wznowienie ręczne przerywa czekanie na limit
+			}
 			st.Project.Waiting = false
 			ok = true
 		})
@@ -574,7 +577,20 @@ func (a *App) routes(mux *http.ServeMux) {
 		}
 		std, _ := os.ReadFile(a.standardsPath())
 		prompts[standardsKey] = string(std)
-		writeJSON(w, 200, map[string]any{"config": a.config(), "prompts": prompts, "roles": roleNames, "modernStandby": modernStandby(), "sleepAfterSec": int(sleepTimeout().Seconds())})
+		writeJSON(w, 200, map[string]any{"config": a.config(), "prompts": prompts, "roles": roleNames, "modernStandby": modernStandby(), "sleepAfterSec": int(sleepTimeout().Seconds()), "wake": a.wake.status()})
+	})
+
+	// budzik po limicie: stan i test ("obudź za N minut") – wake.go
+	mux.HandleFunc("GET /api/power/wake", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, a.wake.status())
+	})
+	mux.HandleFunc("POST /api/power/wake-test", func(w http.ResponseWriter, r *http.Request) {
+		if !wakeSupported() {
+			fail(w, 400, "budzik działa tylko na Windows")
+			return
+		}
+		a.wake.set(wakeTestKey, time.Now().Add(3*time.Minute))
+		writeJSON(w, 200, a.wake.status())
 	})
 
 	mux.HandleFunc("PUT /api/config", func(w http.ResponseWriter, r *http.Request) {

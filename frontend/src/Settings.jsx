@@ -3,6 +3,7 @@ import { api, ROLES } from './api.js'
 import { Field, Section, Info } from './SettingsUI.jsx'
 import { RoleCard, rolesSummary } from './SettingsAgents.jsx'
 import AlertsFields from './SettingsAlerts.jsx'
+import WakeFields from './SettingsWake.jsx'
 
 const PERMISSION_MODES = [
   ['full', 'Pełny', 'Agenci działają z flagą --dangerously-skip-permissions: w pełni autonomicznie, bez akceptacji żadnych poleceń.'],
@@ -115,7 +116,10 @@ export default function Settings() {
       </Section>
 
       <Section id="power" icon="💤" title="Zasilanie"
-        summary={cfg.keepAwake ? `nie usypiaj w czasie pracy${cfg.keepDisplayOn || data.modernStandby ? ' · ekran włączony' : ''}` : 'według ustawień Windows'}>
+        summary={[
+          cfg.keepAwake ? `nie usypiaj w czasie pracy${cfg.keepDisplayOn || data.modernStandby ? ' · ekran włączony' : ''}` : 'usypianie według Windows',
+          cfg.wakeAfterLimit ? 'budzik po limicie ✓' : '',
+        ].filter(Boolean).join(' · ')}>
         <label className="check"><input type="checkbox" checked={!!cfg.keepAwake} onChange={(e) => setCfg({ keepAwake: e.target.checked })} /> Nie usypiaj komputera, gdy agenci pracują</label>
         <label className="check"><input type="checkbox" disabled={!cfg.keepAwake || data.modernStandby} checked={!!cfg.keepDisplayOn || (!!cfg.keepAwake && data.modernStandby)} onChange={(e) => setCfg({ keepDisplayOn: e.target.checked })} /> Nie wygaszaj też ekranu</label>
         {data.modernStandby && cfg.keepAwake && (
@@ -128,6 +132,8 @@ export default function Settings() {
           Blokada działa tylko w czasie pracy agentów. Gdy praca stanie (limit użycia, „Wstrzymaj”, koniec zadań albo czekanie na Twoją
           odpowiedź), komputer znowu usypia się według ustawień Windows. Jeśli zaśnie w czasie oczekiwania na limit, praca ruszy po wybudzeniu.
         </Info>
+        <hr className="sep" />
+        <WakeFields enabled={cfg.wakeAfterLimit} initial={data.wake} onChange={(wakeAfterLimit) => setCfg({ wakeAfterLimit })} />
       </Section>
 
       <Section id="general" icon="⚙" title="Zaawansowane" summary={`Claude CLI: ${cfg.claudePath || 'claude'}`}>

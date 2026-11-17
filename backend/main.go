@@ -46,6 +46,6 @@ func main() {
 		files.ServeHTTP(w, r)
 	})
 
-	log.Printf("Fabryka Projektów: http://%s  (root: %s)", *addr, absRoot)
+	log.Printf("Projects Factory: http://%s  (root: %s)", *addr, absRoot)
 	log.Fatal(http.ListenAndServe(*addr, mux))
 }

@@ -110,22 +110,37 @@ function TaskUsage({ runs }) {
   )
 }
 
+// krótkie nazwy etapów na kartach tablicy
+const STAGE_LABELS = { developer: 'Dev', reviewer: 'Review', tester: 'Testy', analyst: 'Analiza' }
+
 function TaskCard({ t, onOpen, active, tokens }) {
   return (
-    <div className={`card ${active ? 'card-active' : ''} ${!active && t.paused && !t.held && t.status !== 'done' ? 'card-paused' : ''} ${t.held ? 'card-held' : ''}`} onClick={() => onOpen(t.id)}>
+    <div className={`card card-st-${t.status} ${active ? 'card-active' : ''} ${!active && t.paused && !t.held && t.status !== 'done' ? 'card-paused' : ''} ${t.held ? 'card-held' : ''}`} onClick={() => onOpen(t.id)}>
       <div className="card-head">
-        <span className="tag">#{t.id}</span>
-        <span className={`role role-${t.role}`}>{ROLES[t.role]}</span>
-        {t.attempts > 0 && <span className="tag warn" title="nieudane próby">↺{t.attempts}</span>}
-        {t.conflicts?.length > 0 && <span className="tag warn" title={'Konflikt scalania: ' + t.conflicts.join(', ')}>⚠ konflikt</span>}
-        {t.mode === 'worktree' && <span className="tag" title={t.worktree ? 'Osobny git worktree: ' + t.branch : 'Osobny git worktree (po scaleniu usunięty)'}>⑂</span>}
-        {active && <span className="spinner" />}
-        {tokens > 0 && <span className="tag" title="Tokeny zużyte na to zadanie (wszyscy agenci)">{fmtTok(tokens)}</span>}
-        {t.held && <span className="tag held card-corner" title="Pominięte na razie – agenci go nie biorą, dopóki go nie przywrócisz">⏭ odłożone</span>}
-        {!active && !t.held && t.paused && t.status !== 'done' && <span className="tag paused card-corner" title="Etap przerwany pauzą/restartem – po wznowieniu agent go dokończy">zatrzymane</span>}
+        <span className="tag task-id">#{t.id}</span>
+        <span className="card-meta">
+          {tokens > 0 && <span className="tok-count" title="Tokeny zużyte na to zadanie (wszyscy agenci)">{fmtTok(tokens)}</span>}
+          {active && <span className="spinner" />}
+        </span>
       </div>
-      <div className={t.status === 'cancelled' ? 'strike muted' : ''}>{t.title}</div>
-      <small className="muted">{t.pipeline.flatMap((r, i) => [i > 0 ? ' → ' : null, i === t.stage ? <b key={i}>{r}</b> : <span key={i}>{r}</span>])}</small>
+      {(t.attempts > 0 || t.mode === 'worktree' || t.held || t.conflicts?.length > 0 || (!active && t.paused && t.status !== 'done')) && (
+        <div className="card-badges">
+          {t.attempts > 0 && <span className="tag warn" title="nieudane próby (poprawki po review/testach)">↺ {t.attempts}</span>}
+          {t.mode === 'worktree' && <span className="tag" title={t.worktree ? 'Osobny git worktree: ' + t.branch : 'Osobny git worktree (po scaleniu usunięty)'}>⑂ worktree</span>}
+          {t.conflicts?.length > 0 && <span className="tag conflict" title={'Konflikt scalania – developer pogodzi zmiany:\n' + t.conflicts.join('\n')}>⚠ konflikt ({t.conflicts.length})</span>}
+          {t.held && <span className="tag held" title="Pominięte na razie – agenci go nie biorą, dopóki go nie przywrócisz">⏭ odłożone</span>}
+          {!active && !t.held && t.paused && t.status !== 'done' && <span className="tag paused" title="Etap przerwany pauzą/restartem – po wznowieniu agent go dokończy">zatrzymane</span>}
+        </div>
+      )}
+      <div className={t.status === 'cancelled' ? 'card-title strike muted' : 'card-title'}>{t.title}</div>
+      <div className="card-stages">
+        {t.pipeline.map((r, i) => {
+          const done = t.status === 'done' || i < t.stage
+          const cur = !done && i === t.stage && t.status !== 'todo' && t.status !== 'cancelled'
+          const cls = cur ? (active ? 'stage now' : 'stage current') : done ? 'stage done' : 'stage'
+          return <span key={i} className={cls} title={cur && active ? 'pracuje teraz' : done ? 'zakończone' : ''}>{done ? '✓ ' : ''}{STAGE_LABELS[r] || ROLES[r] || r}</span>
+        })}
+      </div>
     </div>
   )
 }

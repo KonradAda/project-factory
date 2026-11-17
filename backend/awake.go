@@ -45,17 +45,21 @@ func (a *App) keepAwakeLoop() {
 		curSystem, curDisplay = system, display
 		switch {
 		case display:
-			log.Println("zasilanie: agenci pracują – komputer nie zaśnie, ekran nie zgaśnie")
+			log.Println("power: agents working – system sleep and display off blocked")
 		case system:
-			log.Println("zasilanie: agenci pracują – komputer nie zaśnie")
+			log.Println("power: agents working – system sleep blocked")
 		default:
-			log.Println("zasilanie: agenci nie pracują – zwykłe ustawienia zasilania")
+			log.Println("power: agents idle – normal power settings")
 		}
 	}
 	apply()
 	tick := time.NewTicker(15 * time.Second)
 	defer tick.Stop()
-	for range tick.C {
+	for {
+		select {
+		case <-tick.C:
+		case <-a.wake.kick: // wybudzenie budzikiem / wznowienie pracy – nie czekaj 15 s
+		}
 		apply()
 	}
 }

@@ -23,6 +23,9 @@ type Engine struct {
 	tasks   map[string]context.CancelFunc // "pid/taskID" -> anulowanie bieżącego etapu zadania
 }
 
+// limitWaitLabel – początek napisu w Project.Busy na czas czekania na odnowienie limitu.
+const limitWaitLabel = "Limit użycia – czekam do "
+
 func NewEngine(a *App) *Engine {
 	return &Engine{app: a, baseCtx: context.Background(), running: map[string]context.CancelFunc{}, wake: map[string]chan struct{}{},
 		tasks: map[string]context.CancelFunc{}}
@@ -122,25 +125,38 @@ func (e *Engine) loop(ctx context.Context, pid string, wake <-chan struct{}) {
 			}
 			if time.Now().Unix() < until {
 				s.Update(func(st *State) {
-					st.Project.Busy = "Limit użycia – czekam do " + time.Unix(until, 0).Format("15:04")
+					st.Project.Busy = limitWaitLabel + time.Unix(until, 0).Format("15:04")
 				})
 				// sprawdzanie zegara ściennego co 30 s: timery nie liczą czasu uśpienia komputera,
 				// więc po wybudzeniu praca rusza od razu, jeśli limit już się odnowił
+				if a.config().WakeAfterLimit {
+					a.wake.set(pid, time.Unix(until, 0).Add(wakeAfterReset))
+				}
 				tick := time.NewTicker(30 * time.Second)
 				for time.Now().Unix() < until {
 					select {
 					case <-ctx.Done():
 						tick.Stop()
+						a.wake.clear(pid)
 						return
 					case <-tick.C:
+					case <-a.wake.firedChan(): // wybudzenie budzikiem – sprawdź zegar od razu
 					}
 				}
 				tick.Stop()
+				a.wake.clear(pid)
 			}
 			s.Update(func(st *State) {
-				st.Project.PausedUntil, st.Project.PauseReason, st.Project.Busy = 0, "", ""
-				st.AddMessage("system", "▶ Limit odnowiony – wznawiam pracę.", 0, "")
+				// czekanie mogło zostać przerwane ręcznym wznowieniem – wtedy nie ma czego ogłaszać
+				if st.Project.PausedUntil != 0 {
+					st.AddMessage("system", "▶ Limit odnowiony – wznawiam pracę.", 0, "")
+				}
+				st.Project.PausedUntil, st.Project.PauseReason = 0, ""
+				if strings.HasPrefix(st.Project.Busy, limitWaitLabel) {
+					st.Project.Busy = ""
+				}
 			})
+			a.wake.poke() // praca rusza – blokada usypiania ma się włączyć od razu
 			continue
 		}
 

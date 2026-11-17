@@ -43,6 +43,8 @@ type Config struct {
 	AutoCompactCache bool `json:"autoCompactCache"`
 	// tryb uprawnień agentów: "full" (bez sprawdzania) | "auto" (klasyfikator blokuje ryzykowne polecenia) – permissions.go
 	PermissionMode string `json:"permissionMode"`
+	// budzik: przy czekaniu na limit wybudź komputer (sen / hibernacja) chwilę po odnowieniu – wake.go
+	WakeAfterLimit bool `json:"wakeAfterLimit"`
 }
 
 type UsageAlert struct {
@@ -79,6 +81,7 @@ type App struct {
 	hub    *Hub
 	engine *Engine
 	usage  usageTracker
+	wake   *wakeScheduler // budzik po limicie (wake.go)
 }
 
 func NewApp(root string) *App {
@@ -89,6 +92,7 @@ func NewApp(root string) *App {
 		promptsDir: filepath.Join(root, "data", "prompts"),
 		stores:     map[string]*ProjectStore{},
 		hub:        NewHub(),
+		wake:       newWakeScheduler(),
 	}
 	a.engine = NewEngine(a)
 	return a
@@ -141,7 +145,7 @@ func (a *App) Load() error {
 		path := filepath.Join(a.dataDir, "projects", e.Name(), "state.json")
 		st, err := loadState(path)
 		if err != nil {
-			fmt.Println("pomijam projekt", e.Name(), err)
+			fmt.Println("skipping project", e.Name(), err)
 			continue
 		}
 		s := &ProjectStore{st: st, path: path, app: a}
@@ -170,6 +174,7 @@ func (a *App) Load() error {
 				}
 			}
 			st.Project.AppRunning = false // procesy z poprzedniego uruchomienia Fabryki nie są śledzone
+			st.Project.Busy = ""          // po restarcie nic nie pracuje (m.in. napis "czekam na limit" zostawał na zawsze)
 			if st.Project.OrchSession != "" && st.Project.OrchLastAt == 0 { // sesje sprzed licznika cache – czas z ostatniego runu
 				for _, r := range st.Runs {
 					if r.Role == "orchestrator" && r.SessionID == st.Project.OrchSession && r.EndedAt != nil && r.EndedAt.Unix() > st.Project.OrchLastAt {

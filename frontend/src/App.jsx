@@ -9,7 +9,15 @@ const WINDOW_LABELS = { five_hour: 'Limit 5 h', seven_day: 'Limit 7 dni' }
 function fmtLeft(ms) {
   const min = Math.max(1, Math.ceil(ms / 60000))
   const h = Math.floor(min / 60)
+  if (h >= 24) return `${Math.floor(h / 24)} d ${h % 24} h`
   return h > 0 ? `${h} h ${min % 60} min` : `${min} min`
+}
+
+// godzina resetu; dla odległych terminów z dniem tygodnia ("pt 21:00")
+function fmtReset(d) {
+  const time = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
+  if (d - Date.now() < 20 * 3600 * 1000) return time
+  return `${d.toLocaleDateString('pl-PL', { weekday: 'short' })} ${time}`
 }
 
 // cache promptu sesji orkiestratora żyje 1 h od ostatniego wywołania – po wygaśnięciu kolejna wiadomość wczytuje całą historię od nowa
@@ -24,13 +32,14 @@ function CacheTimers({ data, projects }) {
   useEffect(() => { const id = setInterval(() => setTick((x) => x + 1), 1000); return () => clearInterval(id) }, [])
   const ttl = (data?.cacheTtlSec || 3600) * 1000
   const lead = Math.round((data?.compactLeadSec || 300) / 60)
-  const list = projects.filter((p) => p.orchSession && p.orchLastAt > 0)
+  // wygasłe sesje nie są pokazywane – nic już nie odliczają (pierwsza wiadomość w takim projekcie wczyta sesję od nowa)
+  const list = projects.filter((p) => p.orchSession && p.orchLastAt > 0 && (p.busy || p.orchLastAt * 1000 + ttl > Date.now()))
   return (
     <div className="cache-box">
       <div className="usage-head" title="Cache promptu żyje 1 h od ostatniego wywołania orkiestratora. Po wygaśnięciu następna wiadomość wczytuje całą historię sesji od nowa (pełna cena).">
         <span>Cache orkiestratora (1 h)</span>
       </div>
-      {list.length === 0 && <small className="muted">brak otwartych sesji</small>}
+      {list.length === 0 && <small className="muted">brak aktywnych sesji</small>}
       {list.map((p) => {
         const left = p.orchLastAt * 1000 + ttl - Date.now()
         const k = Math.round((p.orchContextTokens || 0) / 1000)
@@ -73,7 +82,12 @@ function UsageWidget({ data, onRefresh, projects }) {
               <div className={cls} style={{ width: `${expired ? 0 : Math.min(pct, 100)}%` }} />
               {k === 'five_hour' && stop > 0 && stop < 100 && <div className="bar-mark" style={{ left: `${stop}%` }} title={`próg zatrzymania ${stop}%`} />}
             </div>
-            <small className="muted">{expired ? 'nowe okno zacznie się przy następnym wywołaniu' : <>reset za <b>{fmtLeft(w.resetsAt * 1000 - Date.now())}</b> ({reset.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })})</>}</small>
+            <small className="muted">{expired ? 'nowe okno zacznie się przy następnym wywołaniu' : <>reset za <b>{fmtLeft(w.resetsAt * 1000 - Date.now())}</b> ({fmtReset(reset)})</>}</small>
+            {k === 'five_hour' && !expired && (
+              <small className="muted next-resets" title="Prognoza przy pracy bez przerwy. Nowe okno 5 h startuje dopiero przy pierwszym użyciu Claude po resecie – jeśli przez jakiś czas nic się nie dzieje, kolejne resety przesuwają się później.">
+                dalej (praca ciągła): {[1, 2, 3].map((i) => fmtReset(new Date(w.resetsAt * 1000 + i * 5 * 3600 * 1000))).join(' → ')}
+              </small>
+            )}
           </div>
         )
       })}

@@ -103,14 +103,23 @@ var (
 
 // powerSetting – wartość ustawienia aktywnego planu zasilania dla bieżącego źródła (zasilacz / bateria).
 func powerSetting(sub, setting *winGUID) (uint32, bool) {
+	var status [12]byte // SYSTEM_POWER_STATUS; ACLineStatus: 0 = bateria
+	ac := true
+	if r, _, _ := procGetSystemPowerStatus.Call(uintptr(unsafe.Pointer(&status[0]))); r != 0 && status[0] == 0 {
+		ac = false
+	}
+	return powerSettingSource(ac, sub, setting)
+}
+
+// powerSettingSource – wartość ustawienia aktywnego planu zasilania dla zasilacza (ac) albo baterii.
+func powerSettingSource(ac bool, sub, setting *winGUID) (uint32, bool) {
 	var scheme *winGUID
 	if r, _, _ := procPowerGetActiveScheme.Call(0, uintptr(unsafe.Pointer(&scheme))); r != 0 || scheme == nil {
 		return 0, false
 	}
 	defer procLocalFree.Call(uintptr(unsafe.Pointer(scheme)))
-	var status [12]byte // SYSTEM_POWER_STATUS; ACLineStatus: 0 = bateria
 	proc := procPowerReadACValueIndex
-	if r, _, _ := procGetSystemPowerStatus.Call(uintptr(unsafe.Pointer(&status[0]))); r != 0 && status[0] == 0 {
+	if !ac {
 		proc = procPowerReadDCValueIndex
 	}
 	var v uint32

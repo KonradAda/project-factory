@@ -50,6 +50,8 @@ export const api = {
   config: () => req('GET', '/api/config'),
   saveConfig: (config, prompts) => req('PUT', '/api/config', { config, prompts }),
   resetPrompt: (role) => req('POST', `/api/config/reset-prompt/${role}`),
+  wakeStatus: () => req('GET', '/api/power/wake'),
+  wakeTest: () => req('POST', '/api/power/wake-test'),
 }
 
 export const PHASES = {

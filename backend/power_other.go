@@ -13,3 +13,14 @@ func modernStandby() bool { return false }
 func userIdle() time.Duration { return 0 }
 
 func sleepTimeout() time.Duration { return 0 }
+
+// Budzik po limicie – poza Windows niedostępny.
+func wakeSupported() bool { return false }
+
+func wakeTimersAllowed() (ac, dc bool) { return false, false }
+
+func armWakeTimer(at time.Time, onFire func()) (func(), error) {
+	return nil, errWakeUnsupported
+}
+
+func keepSystemUpBriefly() {}

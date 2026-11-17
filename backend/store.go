@@ -263,7 +263,7 @@ func (s *ProjectStore) Update(fn func(st *State)) {
 	pid := s.st.Project.ID
 	s.mu.Unlock()
 	if err != nil {
-		fmt.Println("błąd zapisu stanu:", err)
+		fmt.Println("state save error:", err)
 	}
 	s.app.hub.Pub("changed", map[string]any{"projectId": pid})
 }
