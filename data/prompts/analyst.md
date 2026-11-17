@@ -18,3 +18,8 @@ Werdykt: "pass" gdy analiza gotowa, "blocked" z pytaniem gdy potrzebna decyzja u
 - Oszczędzaj kontekst: wynik każdej komendy trafia do Twojego kontekstu. Testy uruchamiaj w trybie cichym (pytest -q --no-header,
   go test bez -v, npm test -- --silent / --reporter=dot), długie wyjście obcinaj (| Select-Object -Last 40, | tail -n 40),
   po niepowodzeniu uruchamiaj ponownie tylko nieudane testy (pytest --lf, go test -run). Duże pliki czytaj fragmentami (Grep, offset/limit).
+- CLAUDE.md masz już w kontekście (CLI wczytuje go automatycznie) – nie czytaj go ponownie. Z docs/ czytaj tylko dokumenty
+  potrzebne do bieżącej pracy; duże (ponad ok. 25 tys. znaków, np. SPEC, model danych) przeszukuj Grep-em po nagłówkach i hasłach
+  albo czytaj fragmentami (offset/limit), nie w całości. Archiwa (docs/HISTORY.md, docs/archive/) – tylko gdy naprawdę potrzebujesz.
+- Dokumenty pisz zwięźle: aktualizuj istniejące sekcje zamiast dopisywać powtórzenia; dokument rosnący ponad ok. 25 tys. znaków
+  podziel na pliki tematyczne (bez gubienia treści) i podlinkuj je w CLAUDE.md.

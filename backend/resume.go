@@ -13,7 +13,7 @@ import (
 // resumeContextLimit – powyżej tego rozmiaru kontekstu sesja nie jest wznawiana (świeży start jest wtedy tańszy i czystszy).
 const resumeContextLimit = 100_000
 
-const verdictInstruction = "\nNa koniec zwróć werdykt (structured output): status pass|fail|blocked, summary (2-5 zdań po polsku), feedback (dla fail – konkretne poprawki), question (dla blocked – pytanie do użytkownika), findings (lista uwag: severity blocker|major|minor, file, problem, fix – blocker/major oznacza odrzucenie, minor trafia do długu technicznego)."
+const verdictInstruction = "\nNa koniec zwróć werdykt (structured output): status pass|fail|blocked, summary (2-5 zdań po polsku), feedback (dla fail – konkretne poprawki), question (dla blocked – pytanie do użytkownika), findings (lista uwag: severity blocker|major|minor, file, problem, fix – blocker/major oznacza odrzucenie, minor trafia do długu technicznego)), lesson (tylko recenzent/tester przy odrzuceniu, opcjonalnie: jedna ogólna zasada dla developerów, jeśli ten typ błędu może się powtórzyć w innych zadaniach – bez nazw plików, np. „Walidacja regexem: fullmatch zamiast $, bo $ pasuje też przed końcowym \\n”; pomiń, gdy błąd jest jednorazowy)."
 
 func resumableRole(role string) bool { return role == "developer" || role == "reviewer" }
 

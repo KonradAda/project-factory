@@ -30,6 +30,7 @@ func main() {
 		log.Fatal(err)
 	}
 	go app.keepAwakeLoop()
+	go app.cacheCompactLoop()
 
 	mux := http.NewServeMux()
 	app.routes(mux)

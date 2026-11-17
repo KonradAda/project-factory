@@ -12,7 +12,43 @@ function fmtLeft(ms) {
   return h > 0 ? `${h} h ${min % 60} min` : `${min} min`
 }
 
-function UsageWidget({ data, onRefresh }) {
+// cache promptu sesji orkiestratora żyje 1 h od ostatniego wywołania – po wygaśnięciu kolejna wiadomość wczytuje całą historię od nowa
+function fmtClock(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+function CacheTimers({ data, projects }) {
+  // odliczanie na żywo
+  const [, setTick] = useState(0)
+  useEffect(() => { const id = setInterval(() => setTick((x) => x + 1), 1000); return () => clearInterval(id) }, [])
+  const ttl = (data?.cacheTtlSec || 3600) * 1000
+  const lead = Math.round((data?.compactLeadSec || 300) / 60)
+  const list = projects.filter((p) => p.orchSession && p.orchLastAt > 0)
+  return (
+    <div className="cache-box">
+      <div className="usage-head" title="Cache promptu żyje 1 h od ostatniego wywołania orkiestratora. Po wygaśnięciu następna wiadomość wczytuje całą historię sesji od nowa (pełna cena).">
+        <span>Cache orkiestratora (1 h)</span>
+      </div>
+      {list.length === 0 && <small className="muted">brak otwartych sesji</small>}
+      {list.map((p) => {
+        const left = p.orchLastAt * 1000 + ttl - Date.now()
+        const k = Math.round((p.orchContextTokens || 0) / 1000)
+        const pct = Math.max(0, Math.min(100, (left / ttl) * 100))
+        const cls = left <= lead * 60000 ? 'bar-fill over' : left <= 15 * 60000 ? 'bar-fill warn' : 'bar-fill'
+        return (
+          <div key={p.id} className="cache-row" title={left > 0 ? `Wygaśnie o ${new Date(p.orchLastAt * 1000 + ttl).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}` : `Następna wiadomość zapisze do cache ok. ${k} tys. tokenów od nowa`}>
+            <div className="usage-head"><span className="cache-name">{p.name}</span><b>{p.busy ? 'w użyciu' : left > 0 ? fmtClock(left) : 'wygasł'}</b></div>
+            {left > 0 && !p.busy && <div className="bar"><div className={cls} style={{ width: `${pct}%` }} /></div>}
+            <small className="muted">sesja {k} tys. tokenów{left <= 0 && !p.busy ? ' – wczyta się od nowa' : ''}</small>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function UsageWidget({ data, onRefresh, projects }) {
   const [busy, setBusy] = useState(false)
   const wins = data?.usage?.windows || {}
   const stop = data?.stopPercent || 0
@@ -41,6 +77,7 @@ function UsageWidget({ data, onRefresh }) {
           </div>
         )
       })}
+      <CacheTimers data={data} projects={projects || []} />
       <div className="usage-foot">
         <small className="muted">{data?.usage?.updatedAt && !data.usage.updatedAt.startsWith('0001') ? `stan z ${new Date(data.usage.updatedAt).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}` : ''}</small>
         <button className="link" disabled={busy} onClick={refresh} title="Krótkie wywołanie haiku, żeby pobrać aktualny stan limitów">{busy ? '…' : '↻'}</button>
@@ -49,17 +86,26 @@ function UsageWidget({ data, onRefresh }) {
   )
 }
 
+const isRepoUrl = (s) => /^(https:\/\/|git@|ssh:\/\/)/.test(s.trim())
+const baseName = (s) => s.trim().replace(/^"|"$/g, '').replace(/[\\/]+$/, '').split(/[\\/:]/).pop().replace(/\.git$/, '')
+
 function NewProject({ onCreated }) {
+  const [kind, setKind] = useState('new')
   const [name, setName] = useState('')
   const [idea, setIdea] = useState('')
+  const [source, setSource] = useState('')
+  const [mode, setMode] = useState('inplace')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const repo = isRepoUrl(source)
   const submit = async (e) => {
     e.preventDefault()
     setBusy(true)
     setErr('')
     try {
-      const p = await api.createProject(name, idea)
+      const p = kind === 'new'
+        ? await api.createProject(name, idea)
+        : await api.importProject({ name, source, mode: repo ? '' : mode, goal: idea })
       onCreated(p.id)
     } catch (e) {
       setErr(e.message)
@@ -67,17 +113,42 @@ function NewProject({ onCreated }) {
       setBusy(false)
     }
   }
+  // nazwa podpowiada się z ostatniego członu ścieżki/adresu, dopóki użytkownik jej nie zmieni
+  const onSource = (v) => {
+    if (!name.trim() || name === baseName(source)) setName(baseName(v))
+    setSource(v)
+  }
   return (
     <form className="panel new-project" onSubmit={submit}>
       <h2>Nowy projekt</h2>
+      <div className="row">
+        <button type="button" className={kind === 'new' ? 'tab active' : 'tab'} onClick={() => setKind('new')}>✨ Od zera</button>
+        <button type="button" className={kind === 'import' ? 'tab active' : 'tab'} onClick={() => setKind('import')}>📥 Istniejący projekt</button>
+      </div>
+      {kind === 'import' && (
+        <>
+          <label>Skąd – adres repozytorium git albo ścieżka do folderu na dysku</label>
+          <input value={source} onChange={(e) => onSource(e.target.value)} placeholder="https://github.com/user/app.git  albo  C:\Projects\moja-app" />
+          {source.trim() && (repo
+            ? <small className="muted">Repozytorium zostanie sklonowane do workspaces/ (prywatne repo: Git może poprosić o logowanie).</small>
+            : (
+              <div className="import-mode">
+                <label className="row"><input type="radio" checked={mode === 'inplace'} onChange={() => setMode('inplace')} />
+                  <span><b>Pracuj w tym folderze</b> <small className="muted">– agenci zmieniają oryginał; Fabryka commituje w jego repo git (utworzy je, jeśli go nie ma)</small></span></label>
+                <label className="row"><input type="radio" checked={mode === 'copy'} onChange={() => setMode('copy')} />
+                  <span><b>Zrób kopię w workspaces/</b> <small className="muted">– oryginał zostaje nietknięty (bez node_modules, .venv itp.)</small></span></label>
+              </div>
+            ))}
+        </>
+      )}
       <label>Nazwa</label>
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder="np. Gym Tracker" />
-      <label>Pomysł – opisz swobodnie, co chcesz zbudować</label>
+      <label>{kind === 'new' ? 'Pomysł – opisz swobodnie, co chcesz zbudować' : 'Co chcesz zmienić lub dodać (opcjonalnie – orkiestrator najpierw przeanalizuje kod i zapyta)'}</label>
       <textarea rows={8} value={idea} onChange={(e) => setIdea(e.target.value)}
-        placeholder="Chcę aplikację do zarządzania postępem na siłowni…" />
+        placeholder={kind === 'new' ? 'Chcę aplikację do zarządzania postępem na siłowni…' : 'Chcę dodać logowanie użytkowników i poprawić wygląd listy…'} />
       {err && <div className="error">{err}</div>}
-      <button className="primary" disabled={busy || !name.trim() || !idea.trim()}>
-        {busy ? 'Tworzę…' : 'Utwórz i rozpocznij wywiad'}
+      <button className="primary" disabled={busy || !name.trim() || (kind === 'new' ? !idea.trim() : !source.trim())}>
+        {busy ? (kind === 'new' ? 'Tworzę…' : 'Importuję…') : (kind === 'new' ? 'Utwórz i rozpocznij wywiad' : 'Importuj i przeanalizuj')}
       </button>
     </form>
   )
@@ -123,6 +194,11 @@ export default function App() {
 
   useEffect(() => { loadProjects() }, [loadProjects])
   const [toast, setToast] = useState(null)
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 10000)
+    return () => clearTimeout(t)
+  }, [toast])
   useEffect(() => { unlockAudioOnFirstClick() }, [])
   const loadUsage = useCallback(() => api.usage().then((d) => {
     setUsage(d)
@@ -137,7 +213,8 @@ export default function App() {
     let timer = null
     const es = new EventSource('/api/events')
     es.addEventListener('changed', (e) => {
-      const { projectId } = JSON.parse(e.data)
+      const { projectId, deleted } = JSON.parse(e.data)
+      if (deleted && projectId === viewRef.current) go('new')
       clearTimeout(timer)
       timer = setTimeout(() => {
         loadProjects()
@@ -182,7 +259,7 @@ export default function App() {
           </button>
         ))}
         <div className="spacer" />
-        <UsageWidget data={usage} onRefresh={api.refreshUsage} />
+        <UsageWidget data={usage} onRefresh={api.refreshUsage} projects={projects} />
         <button className={view === 'settings' ? 'nav active' : 'nav'} onClick={() => go('settings')}>⚙ Ustawienia agentów</button>
       </aside>
       )}
@@ -190,13 +267,14 @@ export default function App() {
         <div className="toast" role="alert">
           <span>🔔 {toast}</span>
           <button className="link" onClick={() => setToast(null)} title="Zamknij">✕</button>
+          <div className="toast-bar" key={toast} />
         </div>
       )}
       <main className="main">
         {view === 'new' && <NewProject onCreated={(id) => { loadProjects(); go(id) }} />}
         {view === 'settings' && <Settings />}
         {view !== 'new' && view !== 'settings' && (state
-          ? <ProjectView data={state} liveLogs={liveLogs} reload={loadState} />
+          ? <ProjectView data={state} liveLogs={liveLogs} reload={loadState} onDeleted={() => { loadProjects(); go('new') }} />
           : <div className="panel">Ładowanie…</div>)}
       </main>
     </div>

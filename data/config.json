@@ -47,5 +47,6 @@
     }
   ],
   "keepAwake": true,
-  "keepDisplayOn": true
+  "keepDisplayOn": true,
+  "autoCompactCache": true
 }

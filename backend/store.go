@@ -20,20 +20,28 @@ type Requirement struct {
 }
 
 type Project struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Idea        string `json:"idea"`
-	Phase       string `json:"phase"` // interview | planning | review | running | paused | done
-	Workspace   string `json:"workspace"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Idea      string `json:"idea"`
+	Phase     string `json:"phase"`            // interview | planning | review | running | paused | done
+	Workspace string `json:"workspace"`        // nazwa katalogu w workspaces/ albo ścieżka bezwzględna (projekt zewnętrzny edytowany w miejscu)
+	Source    string `json:"source,omitempty"` // import: skąd pochodzi kod (adres repo albo folder); pusty = projekt od zera
+	// "▶ Uruchom" / "🌐 Otwórz": skrypt uruchamiający aplikację (ścieżka względem katalogu projektu albo bezwzględna) i jej adres
+	RunScript string `json:"runScript,omitempty"`
+	AppURL    string `json:"appUrl,omitempty"`
+	// aplikacja uruchomiona przyciskiem ▶ działa (proces śledzony do restartu Fabryki)
+	AppRunning  bool   `json:"appRunning,omitempty"`
 	OrchSession string `json:"orchSession"`
 	// rozmiar kontekstu sesji orkiestratora i jej skumulowany koszt (CLI raportuje koszt narastająco)
-	OrchContextTokens int           `json:"orchContextTokens"`
-	OrchSessionCost   float64       `json:"orchSessionCost"`
-	ReadyForSpec      bool          `json:"readyForSpec"`
-	PlanSummary       string        `json:"planSummary"`
-	Requirements      []Requirement `json:"requirements"`
-	PausedUntil       int64         `json:"pausedUntil"` // unix sec, 0 = brak
-	PauseReason       string        `json:"pauseReason"`
+	OrchContextTokens int     `json:"orchContextTokens"`
+	OrchSessionCost   float64 `json:"orchSessionCost"`
+	// koniec ostatniego wywołania sesji orkiestratora (unix sec) – od niego liczy się 1 h życia cache promptu
+	OrchLastAt   int64         `json:"orchLastAt"`
+	ReadyForSpec bool          `json:"readyForSpec"`
+	PlanSummary  string        `json:"planSummary"`
+	Requirements []Requirement `json:"requirements"`
+	PausedUntil  int64         `json:"pausedUntil"` // unix sec, 0 = brak
+	PauseReason  string        `json:"pauseReason"`
 	// "wstrzymaj po zadaniu": silnik dokończy zadania z PauseAfterTasks (te w toku w chwili kliknięcia), nowych nie zacznie
 	PauseRequested  bool  `json:"pauseRequested"`
 	PauseAfterTasks []int `json:"pauseAfterTasks"`
@@ -41,6 +49,8 @@ type Project struct {
 	MaxParallel int `json:"maxParallel"`
 	// PortabilityCheck – dodano już zadanie weryfikacji przenośności (raz na projekt, przed podsumowaniem)
 	PortabilityCheck bool `json:"portabilityCheck"`
+	// ProposalNotes – decyzje użytkownika o propozycjach zmian na tablicy, przekazywane orkiestratorowi przy następnej wiadomości
+	ProposalNotes []string `json:"proposalNotes,omitempty"`
 	// Busy/ActiveRun – praca orkiestratora; Workers – agenci aktualnie pracujący nad zadaniami
 	Busy       string    `json:"busy"`
 	ActiveRun  string    `json:"activeRun"`
@@ -61,6 +71,14 @@ type Message struct {
 	RunID  string    `json:"runId,omitempty"`
 	// Images – obrazy załączone przez użytkownika (nazwy plików w data/projects/<id>/uploads/)
 	Images []string `json:"images,omitempty"`
+	// Proposal – zmiany na tablicy zaproponowane przez orkiestratora w czacie; wykonywane dopiero po akceptacji użytkownika
+	Proposal *Proposal `json:"proposal,omitempty"`
+}
+
+// Proposal – propozycja zmian na tablicy (add_task/update_task/cancel_task) czekająca na decyzję użytkownika.
+type Proposal struct {
+	Actions []Action `json:"actions"`
+	Status  string   `json:"status"` // pending | approved | rejected | superseded
 }
 
 type Comment struct {
@@ -224,10 +242,11 @@ func activeStatus(role string) string {
 // ---- Persistencja ----
 
 type ProjectStore struct {
-	mu   sync.Mutex
-	st   *State
-	path string
-	app  *App
+	mu      sync.Mutex
+	st      *State
+	path    string
+	app     *App
+	deleted bool // projekt usunięty – spóźnione zapisy z goroutines nie odtwarzają pliku stanu
 }
 
 func (s *ProjectStore) Read(fn func(st *State)) {
@@ -268,6 +287,9 @@ func (s *ProjectStore) Snapshot() State {
 }
 
 func (s *ProjectStore) saveLocked() error {
+	if s.deleted {
+		return nil
+	}
 	b, err := json.MarshalIndent(s.st, "", "  ")
 	if err != nil {
 		return err

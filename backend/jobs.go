@@ -162,6 +162,9 @@ func (a *App) runJob(pid, dir string, j BgJob) {
 // finishJob – zapisuje wynik, informuje w czacie i budzi orkiestratora (poza przerwaniem przez użytkownika).
 func (a *App) finishJob(pid, jid, status string, code int, reason string) {
 	s := a.store(pid)
+	if s == nil { // projekt usunięty
+		return
+	}
 	var j BgJob
 	s.Update(func(st *State) {
 		jj := st.Job(jid)

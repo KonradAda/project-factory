@@ -55,6 +55,10 @@ Pilnowanie: plan zaczyna się od zadania „setup” z tymi elementami, code rev
 ## Przebieg
 
 1. **Nowy projekt** – nazwa + swobodny opis pomysłu.
+   Albo **📥 Istniejący projekt** – adres repo git (klon do `workspaces/`) lub folder na dysku: *pracuj w tym folderze*
+   (agenci zmieniają oryginał, Fabryka commituje w jego repo; utworzy je, jeśli go nie ma) albo *zrób kopię w `workspaces/`*.
+   Niezacommitowane zmiany są najpierw zapisywane w commicie „Import do Fabryki”. Orkiestrator przegląda kod, w razie braku tworzy
+   `CLAUDE.md`, opisuje stan projektu i zaczyna wywiad o zmianach. Projekty edytowane w miejscu nie są pakowane przez `pack.ps1`.
 2. **Wywiad** (zakładka Czat) – orkiestrator zadaje pytania partiami, z proponowanymi odpowiedziami.
    Gdy uzna, że wie dość, podświetli przycisk **Generuj specyfikację i plan**.
 3. **Plan** – powstaje `docs/SPEC.md`, indeks `CLAUDE.md`, pozostałe dokumenty w `docs/` i zadania na tablicy.
@@ -72,7 +76,23 @@ Pilnowanie: plan zaczyna się od zadania „setup” z tymi elementami, code rev
 5. **Pytania** – zadanie, które wymaga Twojej decyzji, trafia do kolumny *Zablokowane*, a pytanie pojawia się w czacie.
    Odpowiedz w karcie zadania albo w czacie.
 6. **Limity** – po osiągnięciu limitu użycia praca staje i wznawia się automatycznie po odnowieniu.
+   Pod limitami widać odliczanie **cache orkiestratora** (1 h od jego ostatniego wywołania – po wygaśnięciu kolejna wiadomość
+   wczytuje całą historię sesji od nowa, po pełnej cenie). Opcja **auto-kompakt** (Ustawienia agentów) zapisuje notatki i zamyka dużą (od 30 tys. tokenów),
+   bezczynną sesję 5 min przed wygaśnięciem cache, póki jest to tanie – albo wcześniej, ok. 4 min przed uśpieniem komputera
+   przez Windows (czas uśpienia odczytywany z planu zasilania; na Modern Standby liczy się też wygaszenie ekranu).
 7. **Kontynuacja** – stan jest zapisany na dysku. Po restarcie kliknij **Kontynuuj** albo napisz w czacie „jedziemy dalej”.
+7a. **Uruchamianie aplikacji** – w nagłówku projektu **▶ Uruchom** odpala wskazany skrypt (.cmd/.bat/.ps1, ścieżka względem folderu
+   projektu albo pełna) w osobnym oknie konsoli (gdy działa, w tym miejscu jest **⏹ Zatrzymaj** – zamyka konsolę razem z procesami
+   uruchomionymi przez skrypt; po restarcie Fabryki wcześniej uruchomiona aplikacja nie jest już śledzona), a **🌐 Otwórz** otwiera adres aplikacji w nowej karcie. Skrypt i adres ustawia się
+   pod **⚙** obok (przy pierwszym kliknięciu formularz otwiera się sam; podpowiada skrypty z folderu projektu i `scripts/`).
+8. **Publikacja na GitHub** – przycisk **🚀 GitHub** w nagłówku projektu (podświetlony, gdy projekt jest zakończony).
+   Utwórz na GitHubie puste repo, wklej adres i ewentualnie tag wersji (np. `v0.1.0-mvp`). Fabryka ustawia `origin`
+   i wypycha tylko gałąź główną (bez `factory/task-*`) – wyłącznie zacommitowane zmiany. Z zainstalowanym `gh` może też
+   sama utworzyć repo (domyślnie prywatne). Wysyłka jest blokowana, jeśli w gicie są pliki wyglądające na sekrety (`.env`, `*.pem`…).
+   Agenci nadal nie mają prawa do `git push` – robi to tylko Fabryka na Twoje polecenie.
+9. **Usuwanie projektu** – przycisk **🗑 Usuń** w nagłówku. Zatrzymuje agentów i zadania w tle, usuwa czat, zadania, logi,
+   worktree i zapisy sesji Claude z tego projektu. Kod w `workspaces/` usuwa tylko po zaznaczeniu opcji i wpisaniu nazwy;
+   kodu projektu zewnętrznego (edytowanego w miejscu) nie usuwa nigdy.
 
 ## Gdzie co jest
 
@@ -81,6 +101,8 @@ Pilnowanie: plan zaczyna się od zadania „setup” z tymi elementami, code rev
 | `workspaces/<projekt>/` | kod budowanej aplikacji (osobne lokalne repo git) |
 | `workspaces/<projekt>/CLAUDE.md` | **indeks projektu** – czytany automatycznie przez każdego agenta |
 | `workspaces/<projekt>/docs/` | SETUP, SPEC, ARCHITECTURE, DECISIONS, PROGRESS, notatki orkiestratora, analizy |
+| `workspaces/<projekt>/docs/REVIEW_NOTES.md` | uwagi drobne z review (dług techniczny) – najnowsze; starsze przenoszone do `docs/archive/` |
+| `workspaces/<projekt>/docs/REVIEW_LESSONS.md` | lekcje z odrzuceń – dołączane do polecenia developera, żeby błędy się nie powtarzały |
 | `data/projects/<id>/state.json` | stan: czat, zadania, uruchomienia |
 | `data/projects/<id>/runs/*.jsonl` | logi sesji agentów |
 | `data/prompts/<rola>.md` | prompty systemowe ról (edytowalne w Ustawieniach) |

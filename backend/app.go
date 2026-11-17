@@ -39,6 +39,8 @@ type Config struct {
 	// zasilanie: nie usypiaj komputera (i opcjonalnie nie wygaszaj ekranu), dopóki agenci pracują
 	KeepAwake     bool `json:"keepAwake"`
 	KeepDisplayOn bool `json:"keepDisplayOn"`
+	// auto-kompakt: 5 min przed wygaśnięciem cache dużej sesji orkiestratora zapisz notatki i zamknij sesję (cache_compact.go)
+	AutoCompactCache bool `json:"autoCompactCache"`
 }
 
 type UsageAlert struct {
@@ -165,6 +167,14 @@ func (a *App) Load() error {
 					t.Status = idleStatus(t)
 				}
 			}
+			st.Project.AppRunning = false // procesy z poprzedniego uruchomienia Fabryki nie są śledzone
+			if st.Project.OrchSession != "" && st.Project.OrchLastAt == 0 { // sesje sprzed licznika cache – czas z ostatniego runu
+				for _, r := range st.Runs {
+					if r.Role == "orchestrator" && r.SessionID == st.Project.OrchSession && r.EndedAt != nil && r.EndedAt.Unix() > st.Project.OrchLastAt {
+						st.Project.OrchLastAt = r.EndedAt.Unix()
+					}
+				}
+			}
 			switch st.Project.Phase {
 			case "running":
 				st.Project.Phase = "paused"
@@ -174,6 +184,7 @@ func (a *App) Load() error {
 			}
 		})
 		a.repairWorktrees(s)
+		rotateReviewNotes(a.workspace(s.Snapshot())) // za duże REVIEW_NOTES.md → starsze wpisy do docs/archive/
 		if sid := s.Snapshot().Project.OrchSession; sid != "" {
 			a.backupSession(st.Project.ID, a.workspace(s.Snapshot()), sid)
 		}
@@ -225,7 +236,20 @@ func (a *App) orchLock(pid string) *sync.Mutex {
 	return m.(*sync.Mutex)
 }
 
-func (a *App) workspace(st State) string { return filepath.Join(a.wsDir, st.Project.Workspace) }
+func (a *App) workspace(st State) string {
+	if filepath.IsAbs(st.Project.Workspace) {
+		return st.Project.Workspace
+	}
+	return filepath.Join(a.wsDir, st.Project.Workspace)
+}
+
+// wsKey – nazwa katalogu projektu w workspaces/.worktrees (projekt zewnętrzny: od ID, nie od ścieżki).
+func wsKey(st State) string {
+	if filepath.IsAbs(st.Project.Workspace) {
+		return "ext-" + st.Project.ID
+	}
+	return st.Project.Workspace
+}
 
 func (a *App) runLogPath(pid, runID string) string {
 	return filepath.Join(a.dataDir, "projects", pid, "runs", runID+".jsonl")
@@ -318,6 +342,10 @@ func gitCommit(dir, msg string) {
 func boardContext(st State) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "[KONTEKST FABRYKI]\nFaza projektu: %s\n", st.Project.Phase)
+	if st.Project.Source != "" {
+		fmt.Fprintf(&sb, "Projekt ZAIMPORTOWANY (istniejący kod z: %s) – rozwijaj istniejący kod zgodnie z jego stackiem i konwencjami, nie przepisuj od zera; "+
+			"zadanie setup tylko uzupełnia braki względem Standardu projektu.\n", st.Project.Source)
+	}
 	if len(st.Tasks) == 0 {
 		sb.WriteString("Zadania: brak\n")
 	} else {
@@ -379,7 +407,7 @@ func (a *App) rotateOrchestrator(pid string, handoff bool, reason string) {
 		}
 	}
 	s.Update(func(st *State) {
-		st.Project.OrchSession, st.Project.OrchContextTokens, st.Project.OrchSessionCost = "", 0, 0
+		st.Project.OrchSession, st.Project.OrchContextTokens, st.Project.OrchSessionCost, st.Project.OrchLastAt = "", 0, 0, 0
 		st.AddMessage("system", "🧹 Nowa sesja orkiestratora ("+reason+"). Ciągłość zapewniają CLAUDE.md, docs/SPEC.md, tablica i ostatnie wiadomości czatu.", 0, "")
 	})
 }
@@ -431,7 +459,7 @@ func (a *App) orchestratorRun(pid, kind, prompt, schema string, taskID int) (*Cl
 		// np. projekt przeniesiony z innego komputera – historii sesji nie ma lokalnie, więc
 		// startujemy nową sesję z kontekstem z CLAUDE.md / SPEC.md / ostatnich wiadomości czatu
 		s.Update(func(st *State) {
-			st.Project.OrchSession, st.Project.OrchContextTokens, st.Project.OrchSessionCost = "", 0, 0
+			st.Project.OrchSession, st.Project.OrchContextTokens, st.Project.OrchSessionCost, st.Project.OrchLastAt = "", 0, 0, 0
 			st.AddMessage("system", "🧹 Nie znaleziono lokalnie historii sesji orkiestratora ("+session+") – np. projekt przeniesiony z innego komputera. Startuje nowa sesja; ciągłość zapewniają CLAUDE.md, docs/SPEC.md, tablica i ostatnie wiadomości czatu.", 0, "")
 		})
 		st = s.Snapshot()
@@ -464,6 +492,9 @@ func (a *App) orchestratorRun(pid, kind, prompt, schema string, taskID int) (*Cl
 		now := time.Now()
 		r.EndedAt = &now
 		r.Status = "ok"
+		if res != nil && st.Project.OrchSession == session {
+			st.Project.OrchLastAt = now.Unix() // wywołanie odświeżyło cache tej sesji
+		}
 		if res != nil {
 			// CLI podaje koszt narastająco dla całej sesji – liczymy przyrost
 			delta := res.CostUSD - st.Project.OrchSessionCost
@@ -524,6 +555,9 @@ func (a *App) OrchestratorTurn(pid, kind, prompt string) {
 	mu.Lock()
 	defer mu.Unlock()
 	s := a.store(pid)
+	if s == nil { // projekt usunięty
+		return
+	}
 	res, runID, err := a.orchestratorCall(pid, kind, prompt, "", 0)
 	if err != nil {
 		s.Update(func(st *State) { st.AddMessage("system", "Błąd orkiestratora: "+err.Error(), 0, runID) })
@@ -533,11 +567,36 @@ func (a *App) OrchestratorTurn(pid, kind, prompt string) {
 	if strings.TrimSpace(text) == "" && len(actions) == 0 {
 		text = "⚠ Orkiestrator nie zwrócił treści odpowiedzi (szczegóły w Historii). Wyślij wiadomość ponownie."
 	}
+	// zmiany na tablicy z rozmowy nie wchodzą od razu – użytkownik dostaje je jako propozycję do zatwierdzenia
+	var board []Action
+	if kind == "chat" {
+		var rest []Action
+		for _, act := range actions {
+			if needsApproval(act) {
+				board = append(board, act)
+			} else {
+				rest = append(rest, act)
+			}
+		}
+		actions = rest
+	}
+	if strings.TrimSpace(text) == "" && len(board) > 0 {
+		text = "Proponuję zmiany na tablicy:"
+	}
 	var notes []string
 	kick := false
 	s.Update(func(st *State) {
 		if strings.TrimSpace(text) != "" {
 			st.AddMessage("orchestrator", strings.TrimSpace(text), 0, runID)
+		}
+		if len(board) > 0 {
+			// nowa propozycja zastępuje wcześniejsze nierozpatrzone
+			for i := range st.Messages {
+				if p := st.Messages[i].Proposal; p != nil && p.Status == "pending" {
+					p.Status = "superseded"
+				}
+			}
+			st.Messages[len(st.Messages)-1].Proposal = &Proposal{Actions: board, Status: "pending"}
 		}
 		for _, act := range actions {
 			note, k := a.applyAction(st, act)
@@ -568,6 +627,75 @@ type Action struct {
 	Command    string `json:"command"`
 	Then       string `json:"then"`
 	TimeoutMin int    `json:"timeout_min"`
+}
+
+// needsApproval – akcje zmieniające tablicę zadań; z czatu wykonywane dopiero po akceptacji użytkownika.
+func needsApproval(act Action) bool {
+	switch act.Type {
+	case "add_task", "update_task", "cancel_task":
+		return true
+	}
+	return false
+}
+
+// DecideProposal – użytkownik zatwierdza albo odrzuca propozycję zmian na tablicy z wiadomości mid.
+func (a *App) DecideProposal(pid, mid string, approve bool) error {
+	s := a.store(pid)
+	var err error
+	kick := false
+	s.Update(func(st *State) {
+		var p *Proposal
+		for i := range st.Messages {
+			if st.Messages[i].ID == mid {
+				p = st.Messages[i].Proposal
+			}
+		}
+		switch {
+		case p == nil:
+			err = fmt.Errorf("brak propozycji")
+			return
+		case p.Status != "pending":
+			err = fmt.Errorf("propozycja została już rozpatrzona")
+			return
+		case !approve:
+			p.Status = "rejected"
+			st.Project.ProposalNotes = append(st.Project.ProposalNotes,
+				"Użytkownik ODRZUCIŁ Twoją ostatnią propozycję zmian na tablicy – nic nie zostało dodane ani zmienione.")
+			st.AddMessage("system", "Propozycja zmian na tablicy odrzucona.", 0, "")
+			return
+		}
+		p.Status = "approved"
+		var notes []string
+		for _, act := range p.Actions {
+			note, k := a.applyAction(st, act)
+			if note != "" {
+				notes = append(notes, note)
+			}
+			kick = kick || k
+		}
+		st.Project.ProposalNotes = append(st.Project.ProposalNotes,
+			"Użytkownik ZATWIERDZIŁ Twoją propozycję zmian na tablicy ("+strings.Join(notes, "; ")+").")
+		if len(notes) > 0 {
+			st.AddMessage("system", "Zatwierdzono – wykonane akcje:\n• "+strings.Join(notes, "\n• "), 0, "")
+		}
+	})
+	if kick {
+		a.engine.Ensure(pid)
+	}
+	return err
+}
+
+// takeProposalNotes – zabiera (i czyści) informacje o decyzjach użytkownika, by przekazać je orkiestratorowi.
+func takeProposalNotes(s *ProjectStore) string {
+	var out []string
+	s.Update(func(st *State) {
+		out = st.Project.ProposalNotes
+		st.Project.ProposalNotes = nil
+	})
+	if len(out) == 0 {
+		return ""
+	}
+	return "[INFORMACJA FABRYKI] " + strings.Join(out, " ") + "\n\n"
 }
 
 var actionsRe = regexp.MustCompile(`(?s)<factory-actions>(.*?)</factory-actions>`)

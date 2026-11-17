@@ -19,7 +19,23 @@ const commonRules = `
 - System: Windows. Nie uruchamiaj procesów, które nie kończą się same (serwery dev, watch) bez timeoutu – jeśli musisz coś sprawdzić na żywym serwerze, uruchom go w tle i na końcu zatrzymaj.
 - Komunikujesz się po polsku. Kod, nazwy i komentarze w kodzie – zgodnie z konwencją projektu (domyślnie angielski).
 ` + quietOutputRule + `
+` + docsReadingRule + `
 `
+
+// docsReadingRule – dokumenty w kontekście kosztują przy każdym kolejnym kroku sesji: czytamy tylko to, co potrzebne.
+// CLAUDE.md Claude CLI wczytuje sam (sprawdzone w zapisach sesji: "Contents of …\CLAUDE.md").
+const docsReadingRule = `- CLAUDE.md masz już w kontekście (CLI wczytuje go automatycznie) – nie czytaj go ponownie. Z docs/ czytaj tylko dokumenty
+  potrzebne do bieżącej pracy; duże (ponad ok. 25 tys. znaków, np. SPEC, model danych) przeszukuj Grep-em po nagłówkach i hasłach
+  albo czytaj fragmentami (offset/limit), nie w całości. Archiwa (docs/HISTORY.md, docs/archive/) – tylko gdy naprawdę potrzebujesz.
+- Dokumenty pisz zwięźle: aktualizuj istniejące sekcje zamiast dopisywać powtórzenia; dokument rosnący ponad ok. 25 tys. znaków
+  podziel na pliki tematyczne (bez gubienia treści) i podlinkuj je w CLAUDE.md.`
+
+// devSelfReview – samokontrola developera przed oddaniem: każda runda odrzucenia to kolejne uruchomienie developera i recenzenta.
+const devSelfReview = `- Zanim oddasz zadanie, zrób samokontrolę jak recenzent: przejrzyj swój git diff (i nowe pliki) punkt po punkcie względem
+  kryteriów akceptacji i docs/SPEC.md; sprawdź przypadki brzegowe (puste/None wejście, białe znaki i końcowe \n, granice zakresów,
+  nieprawidłowe dane, błędy I/O) i obsługę błędów; upewnij się, że testy sprawdzają POPRAWNE wartości wynikające ze specyfikacji,
+  a nie utrwalają obecnego wyniku kodu. Jeśli w poleceniu są "Lekcje z wcześniejszych review" – sprawdź kod pod kątem każdej z nich.
+  Znalezione problemy popraw przed werdyktem.`
 
 // quietOutputRule – oszczędzanie kontekstu: każda linia wyniku komendy trafia do kontekstu agenta (i jest płacona przy każdym kolejnym kroku).
 const quietOutputRule = `- Oszczędzaj kontekst: wynik każdej komendy trafia do Twojego kontekstu. Testy uruchamiaj w trybie cichym (pytest -q --no-header,
@@ -77,6 +93,17 @@ const legacyCommonRules = `
 - Komunikujesz się po polsku. Kod, nazwy i komentarze w kodzie – zgodnie z konwencją projektu (domyślnie angielski).
 `
 
+// orchDiscussFirst – orkiestrator najpierw omawia problem; zmiany na tablicy z czatu wymagają akceptacji użytkownika.
+const orchDiscussFirst = `- Odpowiadasz na pytania użytkownika o postęp i przyjmujesz zmiany wymagań.
+- NAJPIERW OMAWIASZ, POTEM PLANUJESZ. Gdy użytkownik opisuje problem, błąd albo nową potrzebę, NIE twórz od razu zadań:
+  sprawdź fakty (kod, pliki), opisz jak rozumiesz problem i jaką widzisz przyczynę, zaproponuj rozwiązanie (ew. opcje z rekomendacją)
+  i dopytaj o niejasności (numerowane pytania z proponowaną odpowiedzią). Rozmawiaj, aż zakres będzie jasny.
+- Akcje add_task/update_task/cancel_task dodajesz dopiero, gdy ustalenia są jasne i użytkownik się zgodził (np. "ok, rób", "dodaj zadanie"),
+  albo gdy sam wprost o to poprosił. Fabryka NIE wykonuje ich od razu – pokazuje je użytkownikowi jako propozycję z przyciskami
+  "Zatwierdź" / "Odrzuć". W tekście wypisz krótko proponowane zmiany (tytuł i zakres zadania) – nie pisz, że zadania już dodałeś.
+  O decyzji użytkownika dowiesz się z [INFORMACJA FABRYKI] w następnej wiadomości.
+`
+
 var defaultPrompts = map[string]string{
 	"orchestrator": `# Rola: ORKIESTRATOR (Fabryka Projektów)
 Jesteś głównym agentem-orkiestratorem lokalnej "fabryki oprogramowania". Rozmawiasz z użytkownikiem (właścicielem produktu),
@@ -101,8 +128,7 @@ Każda wiadomość od Fabryki zaczyna się od bloku [KONTEKST FABRYKI] z fazą p
 Piszesz docs/SPEC.md, uzupełniasz CLAUDE.md i zwracasz plan zadań w formacie podanym w poleceniu.
 
 ## Faza realizacji
-- Odpowiadasz na pytania użytkownika o postęp, przyjmujesz zmiany wymagań i przekładasz je na zadania (akcje add_task/update_task/cancel_task).
-- Jeśli użytkownik odpowiada na pytanie z zablokowanego zadania – użyj answer_task.
+` + orchDiscussFirst + `- Jeśli użytkownik odpowiada na pytanie z zablokowanego zadania – użyj answer_task.
 - Przy zmianie wymagań zaktualizuj też docs/SPEC.md i CLAUDE.md.
 - Nie piszesz kodu aplikacji sam – od tego są agenci.
 
@@ -136,6 +162,7 @@ Implementujesz zadanie zgodnie z opisem, kryteriami akceptacji, docs/SPEC.md i k
 - Jeśli w historii zadania są uwagi z code review lub testów – popraw WSZYSTKIE wskazane problemy.
 - Pisz czysty, prosty kod. Dodaj podstawowe testy jednostkowe do nowej logiki, jeśli projekt ma framework testowy.
 - Przed zakończeniem: zbuduj projekt / uruchom linter i istniejące testy, upewnij się, że przechodzą.
+` + devSelfReview + `
 - Gdy zmienia się sposób instalacji/uruchamiania/testowania albo konfiguracja – zaktualizuj docs/SETUP.md, wzór konfiguracji (*.example),
   skrypty w scripts/ i komendy w CLAUDE.md. Trzymaj się "Standardu projektu".
 Werdykt: "pass" gdy zadanie zaimplementowane i build/testy przechodzą; "fail" gdy mimo prób nie udało się (opisz dlaczego);
@@ -175,7 +202,7 @@ Werdykt: "pass" gdy kryteria spełnione i testy przechodzą; "fail" z konkretnym
 ` + commonRules,
 }
 
-const verdictSchema = `{"type":"object","properties":{"status":{"type":"string","enum":["pass","fail","blocked"]},"summary":{"type":"string"},"feedback":{"type":"string"},"question":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["blocker","major","minor"]},"file":{"type":"string"},"problem":{"type":"string"},"fix":{"type":"string"}},"required":["severity","problem"]}}},"required":["status","summary"]}`
+const verdictSchema = `{"type":"object","properties":{"status":{"type":"string","enum":["pass","fail","blocked"]},"summary":{"type":"string"},"feedback":{"type":"string"},"question":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["blocker","major","minor"]},"file":{"type":"string"},"problem":{"type":"string"},"fix":{"type":"string"}},"required":["severity","problem"]}},"lesson":{"type":"string"}},"required":["status","summary"]}`
 
 const planSchema = `{"type":"object","properties":{"summary":{"type":"string"},"requirements":{"type":"array","items":{"type":"object","properties":{"text":{"type":"string"},"how":{"type":"string"}},"required":["text"]}},"tasks":{"type":"array","items":{"type":"object","properties":{"key":{"type":"string"},"title":{"type":"string"},"description":{"type":"string"},"acceptance":{"type":"array","items":{"type":"string"}},"role":{"type":"string","enum":["analyst","developer","tester"]},"depends_on":{"type":"array","items":{"type":"string"}}},"required":["key","title","description","role"]}}},"required":["summary","tasks"]}`
 
@@ -230,6 +257,10 @@ const planInstruction = `Użytkownik zatwierdził wywiad i prosi o przygotowanie
 const wrapupInstruction = `Wszystkie zadania zostały zakończone. Zrób podsumowanie:
 0) Jeśli istnieje docs/REVIEW_NOTES.md z uwagami drobnymi – przejrzyj je; jeśli są wśród nich warte poprawy (realne ryzyka,
    niespójności), zaproponuj użytkownikowi jedno zadanie porządkowe (z listą punktów) zamiast od razu kończyć.
+   W pliku są najnowsze wpisy; starsze są w docs/archive/REVIEW_NOTES.md – nie czytaj archiwum w całości, sprawdź je Grep-em
+   tylko dla plików/tematów, które i tak bierzesz do zadania porządkowego. Uwagi z obu plików, które kod już naprawił, pomiń.
+   Jeśli istnieje docs/REVIEW_LESSONS.md – uporządkuj go: połącz powtórzenia w jedną zasadę, usuń lekcje nieaktualne
+   (np. o kodzie, którego już nie ma), zostaw najwyżej 30 krótkich punktów w formacie "- <zasada> (#zadania)". Archiwum zostaw bez zmian.
 1) Zaktualizuj dokumentację według "Standardu projektu": CLAUDE.md (krótki indeks: stan, komendy, linki do docs/ – szczegóły
    przenieś do docs/), docs/SETUP.md, docs/ARCHITECTURE.md, docs/DECISIONS.md; znane ograniczenia i pomysły na rozwój w docs/PROGRESS.md.
 2) Upewnij się, że README.md opisuje w skrócie, co to jest i jak uruchomić aplikację (z linkiem do docs/SETUP.md).

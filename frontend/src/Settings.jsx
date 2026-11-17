@@ -195,6 +195,17 @@ export default function Settings() {
         <Field label="Zatrzymaj przy zużyciu limitu 5 h (%)" hint="wznowienie automatycznie po odnowieniu; 100 = wyłączone">
           <input type="number" min={10} max={100} step={5} value={cfg.usageStopPercent} onChange={(e) => setCfg({ usageStopPercent: parseFloat(e.target.value) || 90 })} />
         </Field>
+        <label className="check" title="Cache promptu żyje 1 h od ostatniego wywołania orkiestratora. Po wygaśnięciu kolejna wiadomość wczytuje całą historię sesji od nowa, po pełnej cenie.">
+          <input type="checkbox" checked={!!cfg.autoCompactCache} onChange={(e) => setCfg({ autoCompactCache: e.target.checked })} />
+          {' '}Auto-kompakt orkiestratora 5 min przed wygaśnięciem cache (1 h bezczynności)
+        </label>
+        <div className="muted">
+          Gdy orkiestrator nic nie robi, a jego sesja ma co najmniej 30 tys. tokenów, na 5 min przed wygaśnięciem cache zapisuje notatki
+          do docs/ORCHESTRATOR_NOTES.md (jeszcze tanio) i sesja jest zamykana. Kolejna wiadomość startuje małą, świeżą sesję zamiast
+          wczytywać całą historię od nowa. Odliczanie widać w panelu bocznym pod limitami.
+          {' '}Kompakt następuje też wcześniej, ok. 4 min przed uśpieniem komputera przez Windows (uśpiony komputer by go nie wykonał)
+          {data.sleepAfterSec > 0 ? ` – ten komputer usypia się teraz po ${Math.round(data.sleepAfterSec / 60)} min bez ruchu myszy i klawiatury.` : ' – usypianie jest teraz wyłączone.'}
+        </div>
       </section>
 
       <section className="panel">

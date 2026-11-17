@@ -26,7 +26,7 @@ func (a *App) gitLock(pid string) *sync.Mutex {
 }
 
 func (a *App) worktreeDir(st State, taskID int) string {
-	return filepath.Join(a.wsDir, ".worktrees", st.Project.Workspace, fmt.Sprintf("task-%d", taskID))
+	return filepath.Join(a.wsDir, ".worktrees", wsKey(st), fmt.Sprintf("task-%d", taskID))
 }
 
 func taskBranch(id int) string { return fmt.Sprintf("factory/task-%d", id) }

@@ -4,6 +4,8 @@ import Chat from './Chat.jsx'
 import Board from './Board.jsx'
 import Memory from './Memory.jsx'
 import Runs, { LiveRuns } from './Runs.jsx'
+import Publish from './Publish.jsx'
+import LaunchSettings from './Launch.jsx'
 
 // Stat – jednolita "pigułka" w pasku nagłówka projektu.
 function Stat({ icon, label, children, tone, title, onClick, active }) {
@@ -38,14 +40,71 @@ function Requirements({ project }) {
   )
 }
 
+const isAbsPath = (s) => /^([a-zA-Z]:[\\/]|[\\/])/.test(s || '')
+
+function DeleteProject({ project, onClose, onDeleted }) {
+  const external = isAbsPath(project.workspace)
+  const [code, setCode] = useState(false)
+  const [confirm, setConfirm] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const needType = code && !external
+  const del = async () => {
+    setBusy(true); setErr('')
+    try {
+      const r = await api.deleteProject(project.id, needType)
+      alert(r.message)
+      onDeleted()
+    } catch (e) { setErr(e.message); setBusy(false) }
+  }
+  return (
+    <div className="del-panel">
+      <b>🗑 Usunąć projekt „{project.name}”?</b>
+      <div className="muted">Agenci i zadania w tle zostaną zatrzymani. Zniknie: czat, tablica zadań, historia uruchomień i logi,
+        worktree zadań równoległych oraz zapisy sesji Claude z tego projektu. Tego nie da się cofnąć.</div>
+      {external
+        ? <div className="note">Projekt zewnętrzny – kod w <code>{project.workspace}</code> zostanie na miejscu (razem z commitami Fabryki i plikami CLAUDE.md/docs).</div>
+        : (
+          <label className="row" style={{ margin: 0 }}>
+            <input type="checkbox" style={{ width: 'auto' }} checked={code} onChange={(e) => setCode(e.target.checked)} />
+            <span>usuń też kod i repozytorium git (<code>workspaces/{project.workspace}</code>) – {project.source ? 'to kopia/klon, oryginał zostaje' : 'to jedyna kopia aplikacji, chyba że jest na GitHubie'}</span>
+          </label>
+        )}
+      {needType && (
+        <label className="pub-field">
+          <span className="muted">Wpisz nazwę projektu, żeby potwierdzić usunięcie kodu</span>
+          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={project.name} />
+        </label>
+      )}
+      <div className="row">
+        <button className="danger-fill" disabled={busy || (needType && confirm.trim() !== project.name)} onClick={del}>{busy ? 'Usuwam…' : 'Usuń projekt'}</button>
+        <button onClick={onClose}>Anuluj</button>
+      </div>
+      {err && <div className="note err">{err}</div>}
+    </div>
+  )
+}
+
 const TABS = [['chat', '💬 Czat'], ['board', '🗂 Tablica'], ['live', '📡 Na żywo'], ['memory', '🧠 Pamięć'], ['runs', '📜 Historia']]
 
-export default function ProjectView({ data, liveLogs, reload }) {
+export default function ProjectView({ data, liveLogs, reload, onDeleted }) {
   const { state } = data
   const p = state.project
   const [tab, setTab] = useState('chat')
   const [err, setErr] = useState('')
   const [showReqs, setShowReqs] = useState(false)
+  const [showPub, setShowPub] = useState(false)
+  const [showDel, setShowDel] = useState(false)
+  const [showLaunch, setShowLaunch] = useState(false)
+  const runApp = () => {
+    if (!p.runScript) { setShowLaunch(true); return }
+    act(api.launch)()
+  }
+  const stopApp = () => act(api.stopApp)()
+  const openApp = () => {
+    if (!p.appUrl) { setShowLaunch(true); return }
+    window.open(p.appUrl, '_blank', 'noopener')
+  }
   const act = (fn) => async () => {
     setErr('')
     try { await fn(p.id); reload() } catch (e) { setErr(e.message) }
@@ -108,26 +167,48 @@ export default function ProjectView({ data, liveLogs, reload }) {
               <span className="muted">{showReqs ? '▴' : '▾'}</span>
             </Stat>
           )}
-          <Stat icon="📁" tone="path" title="katalog projektu">workspaces/{p.workspace}</Stat>
+          <Stat icon="📁" tone="path" title={p.source ? `katalog projektu (zaimportowany z: ${p.source})` : 'katalog projektu'}>{isAbsPath(p.workspace) ? p.workspace : `workspaces/${p.workspace}`}</Stat>
         </div>
 
+        {(p.phase === 'interview' || p.phase === 'review' || p.phase === 'paused' || p.phase === 'running' || (p.phase === 'done' && openTasks > 0)) && (
+          <>
+            <div className="group-label">Zadania</div>
+            <div className="actions">
+              {(p.phase === 'interview' || p.phase === 'review') && (
+                <button className={p.readyForSpec && p.phase === 'interview' ? 'primary' : ''} disabled={!!p.busy} onClick={act(api.plan)}>
+                  {p.phase === 'review' ? '↻ Przegeneruj plan' : '📋 Generuj specyfikację i plan'}
+                </button>
+              )}
+              {p.phase === 'review' && <button className="primary" onClick={act(api.start)}>✔ Zatwierdź i uruchom</button>}
+              {(p.phase === 'paused' || (p.phase === 'done' && openTasks > 0)) && <button className="primary" onClick={act(api.start)}>▶ Kontynuuj</button>}
+              {p.phase === 'running' && (
+                p.pauseRequested
+                  ? <button className="primary" title="Anuluj – praca pójdzie dalej normalnie" onClick={act(api.pauseAfterTask)}>↩ Nie wstrzymuj po zadaniu</button>
+                  : <button title="Agenci dokończą zadania w toku (wszystkie etapy + commit/scalenie), nowych nie zaczną – potem realizacja się zatrzyma" onClick={act(api.pauseAfterTask)}>⏯ Wstrzymaj po zadaniu</button>
+              )}
+              {p.phase === 'running' && <button title="Natychmiast – przerywa pracę agentów w trakcie" onClick={act(api.pause)}>⏸ Wstrzymaj teraz</button>}
+            </div>
+          </>
+        )}
+
+        <div className="group-label">Aplikacja</div>
         <div className="actions">
-          {(p.phase === 'interview' || p.phase === 'review') && (
-            <button className={p.readyForSpec && p.phase === 'interview' ? 'primary' : ''} disabled={!!p.busy} onClick={act(api.plan)}>
-              {p.phase === 'review' ? '↻ Przegeneruj plan' : '📋 Generuj specyfikację i plan'}
-            </button>
-          )}
-          {p.phase === 'review' && <button className="primary" onClick={act(api.start)}>✔ Zatwierdź i uruchom</button>}
-          {(p.phase === 'paused' || (p.phase === 'done' && openTasks > 0)) && <button className="primary" onClick={act(api.start)}>▶ Kontynuuj</button>}
-          {p.phase === 'running' && (
-            p.pauseRequested
-              ? <button className="primary" title="Anuluj – praca pójdzie dalej normalnie" onClick={act(api.pauseAfterTask)}>↩ Nie wstrzymuj po zadaniu</button>
-              : <button title="Agenci dokończą zadania w toku (wszystkie etapy + commit/scalenie), nowych nie zaczną – potem realizacja się zatrzyma" onClick={act(api.pauseAfterTask)}>⏯ Wstrzymaj po zadaniu</button>
-          )}
-          {p.phase === 'running' && <button title="Natychmiast – przerywa pracę agentów w trakcie" onClick={act(api.pause)}>⏸ Wstrzymaj teraz</button>}
+          <span className="btn-group">
+            {p.appRunning
+              ? <button className="app-stop" title="Zatrzymaj aplikację – zamyka okno konsoli razem ze wszystkim, co skrypt uruchomił" onClick={stopApp}>⏹ Zatrzymaj</button>
+              : <button title={p.runScript ? `Uruchom ${p.runScript} w nowym oknie konsoli` : 'Ustaw skrypt uruchamiający aplikację'} onClick={runApp}>▶ Uruchom</button>}
+            <button title={p.appUrl ? `Otwórz ${p.appUrl} w nowej karcie` : 'Ustaw adres aplikacji'} onClick={openApp}>🌐 Otwórz</button>
+            <button className="icon-btn" title="Ustawienia uruchamiania (skrypt i adres)" onClick={() => setShowLaunch(!showLaunch)}>⚙</button>
+          </span>
+          <button className={p.phase === 'done' && !showPub ? 'primary' : ''} title="Wyślij gotową wersję (np. MVP) na GitHub – gałąź główna + opcjonalny tag wersji"
+            onClick={() => setShowPub(!showPub)}>🚀 GitHub</button>
+          <button className="danger-ghost" title="Usuń projekt z Fabryki" onClick={() => setShowDel(!showDel)}>🗑 Usuń</button>
         </div>
 
         {showReqs && reqs.length > 0 && <Requirements project={p} />}
+        {showDel && <DeleteProject project={p} onClose={() => setShowDel(false)} onDeleted={onDeleted} />}
+        {showLaunch && <LaunchSettings project={p} onClose={() => setShowLaunch(false)} onSaved={() => { setShowLaunch(false); reload() }} />}
+        {showPub && <Publish project={p} openTasks={openTasks} onClose={() => setShowPub(false)} />}
 
         {(p.pauseReason || (p.phase === 'running' && p.pauseRequested) || (p.phase === 'interview' && p.readyForSpec) || err) && (
           <div className="notes">

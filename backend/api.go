@@ -79,6 +79,8 @@ var memoryFiles = map[string]string{
 }
 
 func (a *App) routes(mux *http.ServeMux) {
+	a.registerPublish(mux)
+	a.registerLaunch(mux)
 	mux.HandleFunc("GET /api/events", a.handleEvents)
 
 	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) {
@@ -102,6 +104,29 @@ func (a *App) routes(mux *http.ServeMux) {
 		}
 		writeJSON(w, 201, s.Snapshot().Project)
 	})
+
+	mux.HandleFunc("POST /api/projects/import", func(w http.ResponseWriter, r *http.Request) {
+		var in importReq
+		if err := readJSON(r, &in); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		s, err := a.ImportProject(in)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, 201, s.Snapshot().Project)
+	})
+
+	mux.HandleFunc("DELETE /api/projects/{id}", a.withProject(func(w http.ResponseWriter, r *http.Request, s *ProjectStore) {
+		msg, err := a.DeleteProject(r.PathValue("id"), r.URL.Query().Get("code") == "1")
+		if err != nil {
+			fail(w, 409, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]string{"message": msg})
+	}))
 
 	mux.HandleFunc("GET /api/projects/{id}", a.withProject(func(w http.ResponseWriter, r *http.Request, s *ProjectStore) {
 		st := s.Snapshot()
@@ -138,12 +163,26 @@ func (a *App) routes(mux *http.ServeMux) {
 			st.AddMessage("user", shown, 0, "")
 			st.Messages[len(st.Messages)-1].Images = images
 		})
-		prompt := "Wiadomość użytkownika:\n" + text + a.imagesPromptNote(pid, images)
+		prompt := takeProposalNotes(s) + "Wiadomość użytkownika:\n" + text + a.imagesPromptNote(pid, images)
 		if grill {
 			prompt = grillInstruction + "\n\n" + prompt
 		}
 		go a.OrchestratorTurn(pid, "chat", prompt)
 		writeJSON(w, 202, map[string]string{"ok": "1"})
+	}))
+
+	// propozycja zmian na tablicy z czatu – akceptacja / odrzucenie
+	mux.HandleFunc("POST /api/projects/{id}/messages/{mid}/proposal", a.withProject(func(w http.ResponseWriter, r *http.Request, s *ProjectStore) {
+		var in struct{ Approve bool }
+		if err := readJSON(r, &in); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		if err := a.DecideProposal(r.PathValue("id"), r.PathValue("mid"), in.Approve); err != nil {
+			fail(w, 409, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]string{"ok": "1"})
 	}))
 
 	// zadania w tle
@@ -515,7 +554,8 @@ func (a *App) routes(mux *http.ServeMux) {
 	// limity subskrypcji
 	mux.HandleFunc("GET /api/usage", func(w http.ResponseWriter, r *http.Request) {
 		cfg := a.config()
-		writeJSON(w, 200, map[string]any{"usage": a.Usage(), "stopPercent": cfg.UsageStopPercent, "alerts": cfg.UsageAlerts})
+		writeJSON(w, 200, map[string]any{"usage": a.Usage(), "stopPercent": cfg.UsageStopPercent, "alerts": cfg.UsageAlerts,
+			"autoCompact": cfg.AutoCompactCache, "cacheTtlSec": int(cacheTTL.Seconds()), "compactLeadSec": int(cacheCompactLead.Seconds()), "compactMinContext": cacheCompactMinContext})
 	})
 	mux.HandleFunc("POST /api/usage/refresh", func(w http.ResponseWriter, r *http.Request) {
 		go a.RefreshUsage()
@@ -531,7 +571,7 @@ func (a *App) routes(mux *http.ServeMux) {
 		}
 		std, _ := os.ReadFile(a.standardsPath())
 		prompts[standardsKey] = string(std)
-		writeJSON(w, 200, map[string]any{"config": a.config(), "prompts": prompts, "roles": roleNames, "modernStandby": modernStandby()})
+		writeJSON(w, 200, map[string]any{"config": a.config(), "prompts": prompts, "roles": roleNames, "modernStandby": modernStandby(), "sleepAfterSec": int(sleepTimeout().Seconds())})
 	})
 
 	mux.HandleFunc("PUT /api/config", func(w http.ResponseWriter, r *http.Request) {

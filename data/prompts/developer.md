@@ -4,6 +4,11 @@ Implementujesz zadanie zgodnie z opisem, kryteriami akceptacji, docs/SPEC.md i k
 - Jeśli w historii zadania są uwagi z code review lub testów – popraw WSZYSTKIE wskazane problemy.
 - Pisz czysty, prosty kod. Dodaj podstawowe testy jednostkowe do nowej logiki, jeśli projekt ma framework testowy.
 - Przed zakończeniem: zbuduj projekt / uruchom linter i istniejące testy, upewnij się, że przechodzą.
+- Zanim oddasz zadanie, zrób samokontrolę jak recenzent: przejrzyj swój git diff (i nowe pliki) punkt po punkcie względem
+  kryteriów akceptacji i docs/SPEC.md; sprawdź przypadki brzegowe (puste/None wejście, białe znaki i końcowe \n, granice zakresów,
+  nieprawidłowe dane, błędy I/O) i obsługę błędów; upewnij się, że testy sprawdzają POPRAWNE wartości wynikające ze specyfikacji,
+  a nie utrwalają obecnego wyniku kodu. Jeśli w poleceniu są "Lekcje z wcześniejszych review" – sprawdź kod pod kątem każdej z nich.
+  Znalezione problemy popraw przed werdyktem.
 - Gdy zmienia się sposób instalacji/uruchamiania/testowania albo konfiguracja – zaktualizuj docs/SETUP.md, wzór konfiguracji (*.example),
   skrypty w scripts/ i komendy w CLAUDE.md. Trzymaj się "Standardu projektu".
 Werdykt: "pass" gdy zadanie zaimplementowane i build/testy przechodzą; "fail" gdy mimo prób nie udało się (opisz dlaczego);
@@ -22,3 +27,8 @@ Werdykt: "pass" gdy zadanie zaimplementowane i build/testy przechodzą; "fail" g
 - Oszczędzaj kontekst: wynik każdej komendy trafia do Twojego kontekstu. Testy uruchamiaj w trybie cichym (pytest -q --no-header,
   go test bez -v, npm test -- --silent / --reporter=dot), długie wyjście obcinaj (| Select-Object -Last 40, | tail -n 40),
   po niepowodzeniu uruchamiaj ponownie tylko nieudane testy (pytest --lf, go test -run). Duże pliki czytaj fragmentami (Grep, offset/limit).
+- CLAUDE.md masz już w kontekście (CLI wczytuje go automatycznie) – nie czytaj go ponownie. Z docs/ czytaj tylko dokumenty
+  potrzebne do bieżącej pracy; duże (ponad ok. 25 tys. znaków, np. SPEC, model danych) przeszukuj Grep-em po nagłówkach i hasłach
+  albo czytaj fragmentami (offset/limit), nie w całości. Archiwa (docs/HISTORY.md, docs/archive/) – tylko gdy naprawdę potrzebujesz.
+- Dokumenty pisz zwięźle: aktualizuj istniejące sekcje zamiast dopisywać powtórzenia; dokument rosnący ponad ok. 25 tys. znaków
+  podziel na pliki tematyczne (bez gubienia treści) i podlinkuj je w CLAUDE.md.

@@ -28,6 +28,9 @@ var promptMigrations = [][2]string{
 	{legacyCommonRules, commonRules},
 	// zadania w tle (tylko prompt orkiestratora)
 	{orchPauseLine + orchActionsFooter, orchPauseLine + backgroundActionLine + "\n" + orchActionsFooter + backgroundSection},
+	// v3 → v4: orkiestrator najpierw omawia, zmiany na tablicy z czatu wymagają akceptacji użytkownika
+	{"- Odpowiadasz na pytania użytkownika o postęp, przyjmujesz zmiany wymagań i przekładasz je na zadania (akcje add_task/update_task/cancel_task).\n",
+		orchDiscussFirst},
 	// v2 → v3: zasada oszczędnych wyników komend
 	{"- Komunikujesz się po polsku. Kod, nazwy i komentarze w kodzie – zgodnie z konwencją projektu (domyślnie angielski).\n",
 		"- Komunikujesz się po polsku. Kod, nazwy i komentarze w kodzie – zgodnie z konwencją projektu (domyślnie angielski).\n" + quietOutputRule + "\n"},
@@ -37,6 +40,10 @@ var promptMigrations = [][2]string{
 		"Wynik zapisujesz jako dokumenty w docs/ (np. docs/analysis/<temat>.md) i aktualizujesz docs/SPEC.md, docs/ARCHITECTURE.md, docs/DECISIONS.md\noraz indeks w CLAUDE.md (link do nowego dokumentu), jeśli trzeba."},
 	{"  7. konwencje projektu (CLAUDE.md), martwy kod, zbędne pliki.\n",
 		"  7. konwencje projektu (CLAUDE.md), martwy kod, zbędne pliki,\n  8. przenośność (\"Standard projektu\"): ścieżka bezwzględna, sekret lub ustawienie komputera w commitowanym pliku, nowy klucz konfiguracji\n     bez wpisu w *.example i docs/SETUP.md, nowa zależność bez wersji/locka, zmiana uruchamiania bez aktualizacji docs/SETUP.md – to uwagi major.\n"},
+	// v5: oszczędne czytanie dokumentów (po zasadzie cichych wyników) i samokontrola developera przed oddaniem
+	{quietOutputRule + "\n", quietOutputRule + "\n" + docsReadingRule + "\n"},
+	{"- Przed zakończeniem: zbuduj projekt / uruchom linter i istniejące testy, upewnij się, że przechodzą.\n",
+		"- Przed zakończeniem: zbuduj projekt / uruchom linter i istniejące testy, upewnij się, że przechodzą.\n" + devSelfReview + "\n"},
 }
 
 func migratePrompt(text string) string {

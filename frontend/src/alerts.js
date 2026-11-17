@@ -65,6 +65,7 @@ export function showNotification(title, body) {
   try {
     const n = new Notification(title, { body, silent: true, tag: 'fabryka-usage' })
     n.onclick = () => { window.focus(); n.close() }
+    setTimeout(() => n.close(), 10000)
   } catch { /* np. brak wsparcia */ }
 }
 

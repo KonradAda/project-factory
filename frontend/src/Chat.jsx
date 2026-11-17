@@ -41,6 +41,53 @@ function JobsBar({ project, jobs }) {
   )
 }
 
+const PROPOSAL_STATUS = { approved: '✅ Zatwierdzone', rejected: '✖ Odrzucone', superseded: 'Zastąpione nowszą propozycją' }
+
+function describeAction(a) {
+  if (a.type === 'add_task') return { head: `➕ Nowe zadanie (${ROLES[a.role] || a.role || 'developer'}): ${a.title}`, a }
+  if (a.type === 'update_task') return { head: `✏️ Zmiana zadania #${a.id}${a.title ? `: ${a.title}` : ''}`, a }
+  if (a.type === 'cancel_task') return { head: `🗑 Anulowanie zadania #${a.id}`, a }
+  return { head: a.type, a }
+}
+
+function ProposalBox({ project, msg }) {
+  const pr = msg.proposal
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const decide = async (approve) => {
+    setBusy(true); setErr('')
+    try { await api.decideProposal(project.id, msg.id, approve) } catch (e) { setErr(e.message) } finally { setBusy(false) }
+  }
+  return (
+    <div className={`proposal proposal-${pr.status}`}>
+      <div className="proposal-title">Propozycja zmian na tablicy</div>
+      <ul>
+        {pr.actions.map((a, i) => {
+          const d = describeAction(a)
+          return (
+            <li key={i}>
+              <b>{d.head}</b>
+              {a.description && <div className="muted small">{a.description}</div>}
+              {a.acceptance?.length > 0 && <ul className="small">{a.acceptance.map((c, j) => <li key={j}>{c}</li>)}</ul>}
+              {a.depends_on?.length > 0 && <div className="muted small">zależy od: {a.depends_on.map((x) => `#${x}`).join(', ')}</div>}
+            </li>
+          )
+        })}
+      </ul>
+      {pr.status === 'pending' ? (
+        <div className="form">
+          <button className="primary" disabled={busy} onClick={() => decide(true)}>Zatwierdź</button>
+          <button disabled={busy} onClick={() => decide(false)}>Odrzuć</button>
+          <span className="muted small">Możesz też odpisać, co zmienić – orkiestrator przygotuje nową propozycję.</span>
+        </div>
+      ) : (
+        <div className="muted small">{PROPOSAL_STATUS[pr.status] || pr.status}</div>
+      )}
+      {err && <div className="error">{err}</div>}
+    </div>
+  )
+}
+
 export default function Chat({ state }) {
   const p = state.project
   const [text, setText] = useState('')
@@ -105,6 +152,7 @@ export default function Chat({ state }) {
               <span className="muted">{fmtTime(m.time)}</span>
             </div>
             <Markdown className="msg-md" text={m.text} />
+            {m.proposal && <ProposalBox project={p} msg={m} />}
             {m.images?.length > 0 && (
               <div className="msg-images">
                 {m.images.map((n) => (

@@ -352,6 +352,7 @@ type verdict struct {
 	Feedback string    `json:"feedback"`
 	Question string    `json:"question"`
 	Findings []finding `json:"findings"`
+	Lesson   string    `json:"lesson"` // reviewer/tester przy odrzuceniu: ogólna zasada, żeby błąd nie wracał
 }
 
 type finding struct {
@@ -433,6 +434,9 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 	ws := a.workspace(st)
 	dir := ws
 	prompt := stagePrompt(st, t, role)
+	if role == "developer" {
+		prompt += lessonsSection(ws)
+	}
 	var fullPrompt string // pełne polecenie – zapas, gdy wznowienie sesji się nie uda
 	if t.Mode == modeWorktree {
 		wt, werr := a.ensureWorktree(pid, taskID)
@@ -583,6 +587,12 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 		appendReviewNotes(ws, fmt.Sprintf("#%d %s (%s)", t.ID, t.Title, roleLabel(role)), lines)
 		mu.Unlock()
 	}
+	if (role == "reviewer" || role == "tester") && v.Status == "fail" && strings.TrimSpace(v.Lesson) != "" {
+		mu := a.gitLock(pid)
+		mu.Lock()
+		appendLesson(ws, v.Lesson, t.ID)
+		mu.Unlock()
+	}
 
 	if t.Mode == modeWorktree {
 		// rozwiązywanie konfliktu scalania: znaczniki w plikach = etap nieudany, scalanie zostaje otwarte
@@ -612,7 +622,7 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 					finishRun(st, "ok", v.Summary)
 					tt := st.Task(taskID)
 					tt.Comments = append(tt.Comments, Comment{Author: role, Text: "✅ " + v.Summary, Time: time.Now(), RunID: runID})
-					tt.Status, tt.Question = "blocked", fmt.Sprintf("Zadanie przeszło wszystkie etapy, ale scalenie gałęzi %s nie powiodło się: %s. Napraw repozytorium (workspaces/%s) i odpowiedz, żeby ponowić.", t.Branch, merr.Error(), st.Project.Workspace)
+					tt.Status, tt.Question = "blocked", fmt.Sprintf("Zadanie przeszło wszystkie etapy, ale scalenie gałęzi %s nie powiodło się: %s. Napraw repozytorium (%s) i odpowiedz, żeby ponowić.", t.Branch, merr.Error(), e.app.workspace(*st))
 					tt.Stage = len(tt.Pipeline) - 1
 					st.AddMessage("system", fmt.Sprintf("❓ Zadanie #%d „%s”: %s", taskID, tt.Title, tt.Question), taskID, runID)
 				})
@@ -916,4 +926,6 @@ func appendReviewNotes(ws, header string, lines []string) {
 		_, _ = f.WriteString("# Uwagi drobne z review i testów (dług techniczny)\nNie blokowały zadań. Orkiestrator może z nich utworzyć zadanie porządkowe.\n")
 	}
 	_, _ = f.WriteString(fmt.Sprintf("\n## %s · %s\n%s\n", time.Now().Format("2006-01-02 15:04"), header, strings.Join(lines, "\n")))
+	f.Close()
+	rotateReviewNotes(ws)
 }
