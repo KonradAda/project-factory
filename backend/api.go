@@ -92,12 +92,15 @@ func (a *App) routes(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Name, Idea string }
+		var in struct {
+			Name, Idea string
+			Profile    ProjectProfile
+		}
 		if err := readJSON(r, &in); err != nil || strings.TrimSpace(in.Name) == "" || strings.TrimSpace(in.Idea) == "" {
 			fail(w, 400, "podaj nazwę i opis pomysłu")
 			return
 		}
-		s, err := a.CreateProject(strings.TrimSpace(in.Name), strings.TrimSpace(in.Idea))
+		s, err := a.CreateProject(strings.TrimSpace(in.Name), strings.TrimSpace(in.Idea), in.Profile)
 		if err != nil {
 			fail(w, 500, err.Error())
 			return
@@ -586,6 +589,7 @@ func (a *App) routes(mux *http.ServeMux) {
 		if in.Config.MaxAttempts < 1 {
 			in.Config.MaxAttempts = 3
 		}
+		in.Config.PermissionMode = normalizePermissionMode(in.Config.PermissionMode)
 		if in.Config.Roles == nil {
 			in.Config.Roles = defaultConfig().Roles
 		}

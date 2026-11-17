@@ -18,7 +18,7 @@ func TestBackgroundJobWakesOrchestrator(t *testing.T) {
 	if err := a.Load(); err != nil {
 		t.Fatal(err)
 	}
-	s, err := a.CreateProject("Test zadań", "pomysł")
+	s, err := a.CreateProject("Test zadań", "pomysł", ProjectProfile{})
 	if err != nil {
 		t.Fatal(err)
 	}

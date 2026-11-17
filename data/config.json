@@ -48,5 +48,6 @@
   ],
   "keepAwake": true,
   "keepDisplayOn": true,
-  "autoCompactCache": true
+  "autoCompactCache": true,
+  "permissionMode": "full"
 }

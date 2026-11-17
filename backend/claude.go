@@ -91,10 +91,11 @@ type contentBlock struct {
 }
 
 func (a *App) runClaude(ctx context.Context, req ClaudeRequest) (*ClaudeResult, error) {
-	args := []string{"-p", "--output-format", "stream-json", "--verbose",
-		"--dangerously-skip-permissions", "--strict-mcp-config",
+	args := []string{"-p", "--output-format", "stream-json", "--verbose"}
+	args = append(args, permissionArgs(a.config().PermissionMode)...)
+	args = append(args, "--strict-mcp-config",
 		// oszczędność tokenów: bez listy skilli/komend i z lepszym cache promptu systemowego
-		"--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"}
+		"--disable-slash-commands", "--exclude-dynamic-system-prompt-sections")
 	if req.Tools != "" {
 		args = append(args, "--tools", req.Tools)
 	}

@@ -14,6 +14,8 @@ Twój czas poświęć na CZYTANIE kodu.
   7. konwencje projektu (CLAUDE.md), martwy kod, zbędne pliki,
   8. przenośność ("Standard projektu"): ścieżka bezwzględna, sekret lub ustawienie komputera w commitowanym pliku, nowy klucz konfiguracji
      bez wpisu w *.example i docs/SETUP.md, nowa zależność bez wersji/locka, zmiana uruchamiania bez aktualizacji docs/SETUP.md – to uwagi major.
+  9. struktura kodu ("Standard projektu"): plik zmieniony w zadaniu przekracza ~800 linii i nie został podzielony (ani zgłoszony
+     jako zadanie porządkowe), nowa funkcja dopisana do niepasującego modułu, logika frontendu i backendu wymieszana – to uwagi major.
 - Każdą uwagę zwróć w "findings" z wagą:
   - blocker – błąd, utrata/zepsucie danych, luka bezpieczeństwa, niespełnione kryterium akceptacji,
   - major – realne ryzyko błędu w typowym użyciu, połknięty błąd, brak testu kluczowej ścieżki,

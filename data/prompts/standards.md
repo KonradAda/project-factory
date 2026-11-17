@@ -15,6 +15,20 @@ Projekt ma się dać sklonować z gita albo skopiować na inny komputer i urucho
 - docs/ORCHESTRATOR_NOTES.md – bieżące notatki orkiestratora · docs/HISTORY.md – archiwum starszych notatek (czytaj tylko w razie potrzeby)
 - Inne dokumenty tematyczne też trafiają do docs/ (z linkiem w CLAUDE.md), nie do katalogu głównego.
 
+### Struktura kodu
+- Pliki źródłowe: cel do ~400 linii, maksymalnie ~800. Plik, który przekracza limit, dzielisz w ramach bieżącego zadania
+  (gdy dotykasz go i tak) albo – jeśli podział jest duży – opisujesz w podsumowaniu jako potrzebne zadanie porządkowe.
+  Nie dotyczy plików generowanych, danych i plików lock.
+- Jeden moduł / klasa / komponent = jedna odpowiedzialność (np. osobno: odtwarzacz, lista rozdziałów, klient API, typy).
+  Nie twórz plików "wszystko o X" (app.js, utils.py, helpers.go rosnące bez końca) – nowa funkcja trafia do modułu, do którego należy,
+  albo do nowego.
+- Frontend i backend w osobnych katalogach (np. frontend/ + kod serwera), każdy z własnymi zależnościami, linterem i testami.
+  Kod wspólny (np. typy kontraktu API) – w jednym, wskazanym miejscu.
+- Interfejs WWW (także dodawany do istniejącego projektu, np. panel do narzędzia CLI): zaczynasz od szkieletu frontendu we frameworku
+  z typowaniem i budowaniem – domyślnie React + TypeScript + Vite, chyba że projekt ustalił inaczej – z podziałem na komponenty,
+  a nie od jednego skryptu w czystym JS. Zbudowany frontend serwuje backend albo osobny serwer – opisane w docs/SETUP.md.
+- Strukturę katalogów i podział na moduły opisuje docs/ARCHITECTURE.md – aktualizuj go, gdy dodajesz moduł lub katalog.
+
 ### Przenośność
 - Żadnych ścieżek bezwzględnych (C:\Users\..., C:\Projects\...) w kodzie, konfiguracji, skryptach ani dokumentacji – ścieżki względem
   katalogu projektu albo z konfiguracji / zmiennych środowiskowych.

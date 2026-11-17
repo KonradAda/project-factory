@@ -89,12 +89,52 @@ function UsageWidget({ data, onRefresh, projects }) {
 const isRepoUrl = (s) => /^(https:\/\/|git@|ssh:\/\/)/.test(s.trim())
 const baseName = (s) => s.trim().replace(/^"|"$/g, '').replace(/[\\/]+$/, '').split(/[\\/:]/).pop().replace(/\.git$/, '')
 
+const PROJECT_KINDS = [
+  ['', 'Nie wiem – niech orkiestrator zaproponuje'],
+  ['web', 'Aplikacja z interfejsem WWW (frontend + backend)'],
+  ['api', 'Sam backend / API'],
+  ['cli', 'Narzędzie CLI / biblioteka'],
+  ['frontend', 'Sam frontend (bez własnego backendu)'],
+]
+
+// opcjonalny rodzaj i stack – puste pola zostawiają decyzję wywiadowi
+function ProfileFields({ profile, set }) {
+  const ui = profile.kind === 'web' || profile.kind === 'frontend'
+  const server = profile.kind !== 'frontend'
+  return (
+    <div className="profile-fields">
+      <label>Rodzaj projektu <small className="muted">(opcjonalnie)</small></label>
+      <select value={profile.kind} onChange={(e) => set({ kind: e.target.value })}>
+        {PROJECT_KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+      {profile.kind && (
+        <div className="row profile-stack">
+          {ui && (
+            <div>
+              <label>Frontend</label>
+              <input value={profile.frontend} onChange={(e) => set({ frontend: e.target.value })} placeholder="puste = React + TypeScript + Vite" />
+            </div>
+          )}
+          {server && (
+            <div>
+              <label>Backend / język</label>
+              <input value={profile.backend} onChange={(e) => set({ backend: e.target.value })} placeholder="np. Python + FastAPI, Go, Node.js (puste = propozycja)" />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function NewProject({ onCreated }) {
   const [kind, setKind] = useState('new')
   const [name, setName] = useState('')
   const [idea, setIdea] = useState('')
   const [source, setSource] = useState('')
   const [mode, setMode] = useState('inplace')
+  const [profile, setProfile] = useState({ kind: '', frontend: '', backend: '' })
+  const setProf = (patch) => setProfile((p) => ({ ...p, ...patch }))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const repo = isRepoUrl(source)
@@ -104,7 +144,7 @@ function NewProject({ onCreated }) {
     setErr('')
     try {
       const p = kind === 'new'
-        ? await api.createProject(name, idea)
+        ? await api.createProject(name, idea, profile)
         : await api.importProject({ name, source, mode: repo ? '' : mode, goal: idea })
       onCreated(p.id)
     } catch (e) {
@@ -146,7 +186,8 @@ function NewProject({ onCreated }) {
       <label>{kind === 'new' ? 'Pomysł – opisz swobodnie, co chcesz zbudować' : 'Co chcesz zmienić lub dodać (opcjonalnie – orkiestrator najpierw przeanalizuje kod i zapyta)'}</label>
       <textarea rows={8} value={idea} onChange={(e) => setIdea(e.target.value)}
         placeholder={kind === 'new' ? 'Chcę aplikację do zarządzania postępem na siłowni…' : 'Chcę dodać logowanie użytkowników i poprawić wygląd listy…'} />
-      {err && <div className="error">{err}</div>}
+      {kind === 'new' && <ProfileFields profile={profile} set={setProf} />}
+      {err &&<div className="error">{err}</div>}
       <button className="primary" disabled={busy || !name.trim() || (kind === 'new' ? !idea.trim() : !source.trim())}>
         {busy ? (kind === 'new' ? 'Tworzę…' : 'Importuję…') : (kind === 'new' ? 'Utwórz i rozpocznij wywiad' : 'Importuj i przeanalizuj')}
       </button>

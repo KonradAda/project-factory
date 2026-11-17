@@ -42,6 +42,8 @@ var promptMigrations = [][2]string{
 		"  7. konwencje projektu (CLAUDE.md), martwy kod, zbędne pliki,\n  8. przenośność (\"Standard projektu\"): ścieżka bezwzględna, sekret lub ustawienie komputera w commitowanym pliku, nowy klucz konfiguracji\n     bez wpisu w *.example i docs/SETUP.md, nowa zależność bez wersji/locka, zmiana uruchamiania bez aktualizacji docs/SETUP.md – to uwagi major.\n"},
 	// v5: oszczędne czytanie dokumentów (po zasadzie cichych wyników) i samokontrola developera przed oddaniem
 	{quietOutputRule + "\n", quietOutputRule + "\n" + docsReadingRule + "\n"},
+	// v6: struktura kodu – punkt 9 listy kontrolnej recenzenta
+	{reviewerPortabilityTail, reviewerPortabilityTail + reviewerStructureItem},
 	{"- Przed zakończeniem: zbuduj projekt / uruchom linter i istniejące testy, upewnij się, że przechodzą.\n",
 		"- Przed zakończeniem: zbuduj projekt / uruchom linter i istniejące testy, upewnij się, że przechodzą.\n" + devSelfReview + "\n"},
 }
@@ -61,10 +63,30 @@ func migratePrompt(text string) string {
 	return out
 }
 
+const reviewerPortabilityTail = "     bez wpisu w *.example i docs/SETUP.md, nowa zależność bez wersji/locka, zmiana uruchamiania bez aktualizacji docs/SETUP.md – to uwagi major.\n"
+
+// migrateStandards – dokłada do zapisanego standardu sekcje dodane w nowszych wersjach (przed "### Przenośność").
+// Sekcja trafia tylko raz: gdy jest już nagłówek "### Struktura kodu", plik zostaje bez zmian.
+func migrateStandards(text string) string {
+	norm := strings.ReplaceAll(text, "\r\n", "\n")
+	if strings.Contains(norm, "### Struktura kodu") {
+		return text
+	}
+	const anchor = "\n### Przenośność\n"
+	if strings.Contains(norm, anchor) {
+		return strings.Replace(norm, anchor, codeStructureSection+anchor, 1)
+	}
+	return strings.TrimRight(norm, "\n") + "\n" + codeStructureSection
+}
+
 // ensureStandards – zapisuje domyślny standard (gdy brak) i migruje zapisane prompty ról.
 func (a *App) ensureStandards() {
-	if _, err := os.Stat(a.standardsPath()); os.IsNotExist(err) {
+	if b, err := os.ReadFile(a.standardsPath()); os.IsNotExist(err) {
 		_ = os.WriteFile(a.standardsPath(), []byte(defaultStandards), 0o644)
+	} else if err == nil {
+		if m := migrateStandards(string(b)); m != string(b) {
+			_ = os.WriteFile(a.standardsPath(), []byte(m), 0o644)
+		}
 	}
 	for _, r := range roleNames {
 		p := a.promptPath(r)
@@ -89,6 +111,9 @@ func (a *App) systemPromptFile(role string) string {
 	text := strings.TrimRight(string(rolePrompt), "\r\n \t") + "\n"
 	if s := strings.TrimSpace(string(std)); s != "" {
 		text += "\n" + s + "\n"
+	}
+	if normalizePermissionMode(a.config().PermissionMode) == permissionAuto {
+		text += "\n" + permissionRuleAuto + "\n"
 	}
 	sum := sha256.Sum256([]byte(text))
 	dir := filepath.Join(a.dataDir, "cache", "prompts")
@@ -122,7 +147,11 @@ func (a *App) systemPromptFile(role string) string {
 
 // Szablony plików nowego projektu.
 
-func projectMemoryTemplate(name, idea string) string {
+func projectMemoryTemplate(name, idea string, prof ProjectProfile) string {
+	stack := "(do uzupełnienia)\n"
+	if s := prof.stackLines(); s != "" {
+		stack = s
+	}
 	return "# " + name + `
 
 > Krótki indeks projektu – czytany automatycznie przez każdego agenta. Szczegóły są w docs/ (linki niżej).
@@ -134,8 +163,7 @@ func projectMemoryTemplate(name, idea string) string {
 Faza: wywiad z użytkownikiem.
 
 ## Stack
-(do uzupełnienia)
-
+` + stack + `
 ## Komendy
 - Setup (nowy komputer): ` + "`./scripts/setup.ps1`" + ` – szczegóły w docs/SETUP.md
 - Uruchomienie: (do uzupełnienia)

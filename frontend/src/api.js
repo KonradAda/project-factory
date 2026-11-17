@@ -13,7 +13,7 @@ const p = (id) => `/api/projects/${id}`
 
 export const api = {
   projects: () => req('GET', '/api/projects'),
-  createProject: (name, idea) => req('POST', '/api/projects', { name, idea }),
+  createProject: (name, idea, profile) => req('POST', '/api/projects', { name, idea, profile }),
   importProject: (body) => req('POST', '/api/projects/import', body),
   deleteProject: (id, code) => req('DELETE', `${p(id)}${code ? '?code=1' : ''}`),
   project: (id) => req('GET', p(id)),

@@ -41,6 +41,8 @@ type Config struct {
 	KeepDisplayOn bool `json:"keepDisplayOn"`
 	// auto-kompakt: 5 min przed wygaśnięciem cache dużej sesji orkiestratora zapisz notatki i zamknij sesję (cache_compact.go)
 	AutoCompactCache bool `json:"autoCompactCache"`
+	// tryb uprawnień agentów: "full" (bez sprawdzania) | "auto" (klasyfikator blokuje ryzykowne polecenia) – permissions.go
+	PermissionMode string `json:"permissionMode"`
 }
 
 type UsageAlert struct {
@@ -286,7 +288,8 @@ func slugify(s string) string {
 	return trunc(s, 40)
 }
 
-func (a *App) CreateProject(name, idea string) (*ProjectStore, error) {
+func (a *App) CreateProject(name, idea string, prof ProjectProfile) (*ProjectStore, error) {
+	prof = prof.normalized()
 	slug := slugify(name)
 	ws := slug
 	for i := 2; ; i++ {
@@ -299,7 +302,7 @@ func (a *App) CreateProject(name, idea string) (*ProjectStore, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "docs"), 0o755); err != nil {
 		return nil, err
 	}
-	memory := projectMemoryTemplate(name, idea)
+	memory := projectMemoryTemplate(name, idea, prof)
 	_ = os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte(memory), 0o644)
 	_ = os.WriteFile(filepath.Join(dir, "docs", "PROGRESS.md"), []byte("# Postęp\n\n"), 0o644)
 	_ = os.WriteFile(filepath.Join(dir, "docs", "SETUP.md"), []byte(setupTemplate), 0o644)
@@ -318,9 +321,13 @@ func (a *App) CreateProject(name, idea string) (*ProjectStore, error) {
 	a.storesMu.Lock()
 	a.stores[id] = s
 	a.storesMu.Unlock()
-	s.Update(func(st *State) { st.AddMessage("user", idea, 0, "") })
+	shown := idea
+	if !prof.empty() {
+		shown += "\n\n" + prof.stackLines()
+	}
+	s.Update(func(st *State) { st.AddMessage("user", shown, 0, "") })
 
-	go a.OrchestratorTurn(id, "chat", fmt.Sprintf("Nowy projekt: %q.\nPomysł użytkownika:\n%s\n\nRozpocznij wywiad.", name, idea))
+	go a.OrchestratorTurn(id, "chat", fmt.Sprintf("Nowy projekt: %q.\nPomysł użytkownika:\n%s%s\n\nRozpocznij wywiad.", name, idea, prof.kickoffNote()))
 	return s, nil
 }
 
@@ -349,8 +356,27 @@ func boardContext(st State) string {
 	if len(st.Tasks) == 0 {
 		sb.WriteString("Zadania: brak\n")
 	} else {
+		// Blok idzie z KAŻDĄ wiadomością i zostaje w historii sesji – pełna lista zakończonych zadań
+		// (dziesiątki pozycji) zjadała ~2k tokenów na wiadomość. Starsze zakończone zwijamy do samych numerów.
+		var done []int
+		for _, t := range st.Tasks {
+			if t.Status == "done" && !t.Held {
+				done = append(done, t.ID)
+			}
+		}
+		hidden := map[int]bool{}
+		if len(done) > recentDoneInContext {
+			old := done[:len(done)-recentDoneInContext]
+			for _, id := range old {
+				hidden[id] = true
+			}
+			fmt.Fprintf(&sb, "Zakończone wcześniej (%d): %s – szczegóły w git log i docs/, nie w tym bloku.\n", len(old), idRanges(old))
+		}
 		sb.WriteString("Zadania:\n")
 		for _, t := range st.Tasks {
+			if hidden[t.ID] {
+				continue
+			}
 			fmt.Fprintf(&sb, "- #%d [%s] (%s) %s", t.ID, t.Status, t.Role, t.Title)
 			if t.Held {
 				sb.WriteString(" (ODŁOŻONE przez użytkownika – nie realizować, dopóki go nie przywróci)")
@@ -367,6 +393,27 @@ func boardContext(st State) string {
 	sb.WriteString(jobsContext(st))
 	sb.WriteString("[/KONTEKST FABRYKI]\n\n")
 	return sb.String()
+}
+
+// recentDoneInContext – ile ostatnich zakończonych zadań pokazujemy w bloku kontekstu z pełnym tytułem.
+const recentDoneInContext = 5
+
+// idRanges skraca listę numerów do zakresów: [1 2 3 5 7 8] → "#1–#3, #5, #7–#8".
+func idRanges(ids []int) string {
+	var parts []string
+	for i := 0; i < len(ids); {
+		j := i
+		for j+1 < len(ids) && ids[j+1] == ids[j]+1 {
+			j++
+		}
+		if j == i {
+			parts = append(parts, fmt.Sprintf("#%d", ids[i]))
+		} else {
+			parts = append(parts, fmt.Sprintf("#%d–#%d", ids[i], ids[j]))
+		}
+		i = j + 1
+	}
+	return strings.Join(parts, ", ")
 }
 
 // orchestratorCall uruchamia orkiestratora w jego sesji (trzeba trzymać orchLock).

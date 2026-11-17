@@ -60,7 +60,7 @@ Projekt ma się dać sklonować z gita albo skopiować na inny komputer i urucho
 - docs/PROGRESS.md, docs/REVIEW_NOTES.md – prowadzone przez Fabrykę · docs/analysis/ – analizy
 - docs/ORCHESTRATOR_NOTES.md – bieżące notatki orkiestratora · docs/HISTORY.md – archiwum starszych notatek (czytaj tylko w razie potrzeby)
 - Inne dokumenty tematyczne też trafiają do docs/ (z linkiem w CLAUDE.md), nie do katalogu głównego.
-
+` + codeStructureSection + `
 ### Przenośność
 - Żadnych ścieżek bezwzględnych (C:\Users\..., C:\Projects\...) w kodzie, konfiguracji, skryptach ani dokumentacji – ścieżki względem
   katalogu projektu albo z konfiguracji / zmiennych środowiskowych.
@@ -76,6 +76,30 @@ Projekt ma się dać sklonować z gita albo skopiować na inny komputer i urucho
   .gitattributes: normalizacja końców linii (* text=auto, *.ps1/*.cmd eol=crlf, *.sh eol=lf).
 - Duże dane, modele i pliki wynikowe nie trafiają do gita – docs/SETUP.md mówi, skąd je wziąć albo jak je wygenerować.
 - Repo ma być gotowe do wypchnięcia na GitHuba: bez sekretów, plików binarnych z buildu i plików tymczasowych.
+`
+
+// codeStructureSection – zasady podziału kodu. Agent zwykle czyta cały plik, więc duże pliki i "wszystko w jednym"
+// mnożą zużycie tokenów przy każdej zmianie (przykład: panel WWW w jednym app.js na 1300 linii). Wstawiana także migracją
+// do zapisanych data/prompts/standards.md (przed sekcją "Przenośność").
+const codeStructureSection = `
+### Struktura kodu
+- Pliki źródłowe: cel do ~400 linii, maksymalnie ~800. Plik, który przekracza limit, dzielisz w ramach bieżącego zadania
+  (gdy dotykasz go i tak) albo – jeśli podział jest duży – opisujesz w podsumowaniu jako potrzebne zadanie porządkowe.
+  Nie dotyczy plików generowanych, danych i plików lock.
+- Jeden moduł / klasa / komponent = jedna odpowiedzialność (np. osobno: odtwarzacz, lista rozdziałów, klient API, typy).
+  Nie twórz plików "wszystko o X" (app.js, utils.py, helpers.go rosnące bez końca) – nowa funkcja trafia do modułu, do którego należy,
+  albo do nowego.
+- Frontend i backend w osobnych katalogach (np. frontend/ + kod serwera), każdy z własnymi zależnościami, linterem i testami.
+  Kod wspólny (np. typy kontraktu API) – w jednym, wskazanym miejscu.
+- Interfejs WWW (także dodawany do istniejącego projektu, np. panel do narzędzia CLI): zaczynasz od szkieletu frontendu we frameworku
+  z typowaniem i budowaniem – domyślnie React + TypeScript + Vite, chyba że projekt ustalił inaczej – z podziałem na komponenty,
+  a nie od jednego skryptu w czystym JS. Zbudowany frontend serwuje backend albo osobny serwer – opisane w docs/SETUP.md.
+- Strukturę katalogów i podział na moduły opisuje docs/ARCHITECTURE.md – aktualizuj go, gdy dodajesz moduł lub katalog.
+`
+
+// reviewerStructureItem – punkt 9 listy kontrolnej recenzenta (sekcja "Struktura kodu" Standardu).
+const reviewerStructureItem = `  9. struktura kodu ("Standard projektu"): plik zmieniony w zadaniu przekracza ~800 linii i nie został podzielony (ani zgłoszony
+     jako zadanie porządkowe), nowa funkcja dopisana do niepasującego modułu, logika frontendu i backendu wymieszana – to uwagi major.
 `
 
 // legacyCommonRules – zasady wspólne sprzed wprowadzenia "Standardu projektu"; służą do migracji
@@ -185,7 +209,7 @@ Twój czas poświęć na CZYTANIE kodu.
   7. konwencje projektu (CLAUDE.md), martwy kod, zbędne pliki,
   8. przenośność ("Standard projektu"): ścieżka bezwzględna, sekret lub ustawienie komputera w commitowanym pliku, nowy klucz konfiguracji
      bez wpisu w *.example i docs/SETUP.md, nowa zależność bez wersji/locka, zmiana uruchamiania bez aktualizacji docs/SETUP.md – to uwagi major.
-- Każdą uwagę zwróć w "findings" z wagą:
+` + reviewerStructureItem + `- Każdą uwagę zwróć w "findings" z wagą:
   - blocker – błąd, utrata/zepsucie danych, luka bezpieczeństwa, niespełnione kryterium akceptacji,
   - major – realne ryzyko błędu w typowym użyciu, połknięty błąd, brak testu kluczowej ścieżki,
   - minor – drobiazg, czytelność, kosmetyka (nie blokuje; trafia do długu technicznego).
@@ -248,6 +272,7 @@ const planInstruction = `Użytkownik zatwierdził wywiad i prosi o przygotowanie
    - tasks: lista zadań w kolejności realizacji. Zasady:
      * pierwsze zadanie: szkielet projektu + konfiguracja buildu i frameworka testów + przenośność od startu ("Standard projektu"):
        .gitignore, .gitattributes, wzór konfiguracji (*.example), scripts/setup.ps1, docs/SETUP.md, wersje zależności z plikiem lock,
+       oraz struktura katalogów zgodna z sekcją "Struktura kodu" (osobny frontend/, jeśli projekt ma interfejs),
      * zadania małe i spójne: każde to testowalny przyrost (ok. 15-60 min pracy agenta), z konkretnymi kryteriami akceptacji,
      * role: "developer" (implementacja – przejdzie automatycznie code review i testy), "analyst" (tylko gdy coś wymaga analizy/projektu przed kodem),
        "tester" (np. końcowe testy E2E/regresja całości),
