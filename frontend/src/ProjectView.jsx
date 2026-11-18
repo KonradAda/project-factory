@@ -117,6 +117,7 @@ export default function ProjectView({ data, liveLogs, reload, onDeleted }) {
   const reqs = p.requirements || []
   const reqsOpen = reqs.filter((r) => !r.done).length
   const liveCount = state.runs.filter((r) => r.status === 'running').length
+  const wsPath = isAbsPath(p.workspace) ? p.workspace : `workspaces/${p.workspace}`
   const lastEv = (runId) => {
     const log = liveLogs[runId] || []
     const ev = log[log.length - 1]
@@ -134,8 +135,48 @@ export default function ProjectView({ data, liveLogs, reload, onDeleted }) {
     <div className="project">
       <header className="panel header">
         <div className="hdr-top">
-          <h2>{p.name}</h2>
-          <span className={`phase phase-${p.phase}`}>{PHASES[p.phase] || p.phase}</span>
+          <div className="hdr-title">
+            <h2 title={p.name}>{p.name}</h2>
+            <span className={`phase phase-${p.phase}`}>{PHASES[p.phase] || p.phase}</span>
+            <button type="button" className="hdr-path" onClick={() => navigator.clipboard?.writeText(wsPath)}
+              title={`${p.source ? `Katalog projektu (zaimportowany z: ${p.source})` : 'Katalog projektu'}: ${wsPath}\nKliknij, aby skopiować ścieżkę`}>
+              📁 {wsPath}
+            </button>
+          </div>
+
+          <div className="hdr-actions">
+            {(p.phase === 'interview' || p.phase === 'review' || p.phase === 'paused' || p.phase === 'running' || (p.phase === 'done' && openTasks > 0)) && (
+              <span className="btn-group labeled">
+                <span className="grp-label" title="Praca agentów nad zadaniami projektu">🤖 Agenci</span>
+                {(p.phase === 'interview' || p.phase === 'review') && (
+                  <button className={p.readyForSpec && p.phase === 'interview' ? 'primary' : ''} disabled={!!p.busy} onClick={act(api.plan)}>
+                    {p.phase === 'review' ? '↻ Przegeneruj plan' : '📋 Generuj specyfikację i plan'}
+                  </button>
+                )}
+                {p.phase === 'review' && <button className="primary" onClick={act(api.start)}>✔ Zatwierdź i uruchom</button>}
+                {(p.phase === 'paused' || (p.phase === 'done' && openTasks > 0)) && (
+                  <button className="primary" title="Agenci wracają do realizacji otwartych zadań" onClick={act(api.start)}>▶ Kontynuuj pracę</button>
+                )}
+                {p.phase === 'running' && (p.pauseRequested
+                  ? <button title="Anuluj – praca pójdzie dalej normalnie" onClick={act(api.pauseAfterTask)}>↩ Nie wstrzymuj</button>
+                  : <button title="Wstrzymaj po zadaniu: agenci dokończą zadania w toku (wszystkie etapy + commit/scalenie), nowych nie zaczną" onClick={act(api.pauseAfterTask)}>⏯ Wstrzymaj po zadaniu</button>)}
+                {p.phase === 'running' && (
+                  <button title="Wstrzymaj teraz – natychmiast przerywa pracę agentów w trakcie" onClick={act(api.pause)}>⏸ Teraz</button>
+                )}
+              </span>
+            )}
+            <span className="btn-group labeled">
+              <span className="grp-label" title="Uruchamianie zbudowanej aplikacji (serwer) na Twoim komputerze">🖥 Aplikacja</span>
+              {p.appRunning
+                ? <button className="app-stop" title="Zatrzymaj aplikację – zamyka okno konsoli razem ze wszystkim, co skrypt uruchomił" onClick={stopApp}>⏹ Zatrzymaj</button>
+                : <button title={p.runScript ? `Uruchom ${p.runScript} w nowym oknie konsoli` : 'Ustaw skrypt uruchamiający aplikację'} onClick={runApp}>▶ Uruchom</button>}
+              <button title={p.appUrl ? `Otwórz ${p.appUrl} w nowej karcie` : 'Ustaw adres aplikacji'} onClick={openApp}>🌐 Otwórz</button>
+              <button className={`icon-btn${showLaunch ? ' on' : ''}`} title="Ustawienia uruchamiania (skrypt i adres)" onClick={() => setShowLaunch(!showLaunch)}>⚙</button>
+            </span>
+            <button className={p.phase === 'done' && !showPub ? 'primary' : (showPub ? 'on' : '')} title="Wyślij gotową wersję (np. MVP) na GitHub – gałąź główna + opcjonalny tag wersji"
+              onClick={() => setShowPub(!showPub)}>🚀 GitHub</button>
+            <button className={`danger-ghost icon-btn${showDel ? ' on' : ''}`} title="Usuń projekt z Fabryki" onClick={() => setShowDel(!showDel)}>🗑</button>
+          </div>
         </div>
 
         <div className="stats">
@@ -161,48 +202,12 @@ export default function ProjectView({ data, liveLogs, reload, onDeleted }) {
             <button type="button" className="stat-btn" disabled={parallel >= 6} onClick={() => setParallel(parallel + 1)}>+</button>
           </Stat>
           {reqs.length > 0 && (
-            <Stat icon="📋" label="potrzebne od Ciebie" tone={reqsOpen ? 'warn' : 'ok'} active={showReqs}
+            <Stat icon="📋" label="od Ciebie" tone={reqsOpen ? 'warn' : 'ok'} active={showReqs}
               title="Rzeczy, które musisz zapewnić (kliknij, aby rozwinąć)" onClick={() => setShowReqs(!showReqs)}>
               <b>{reqs.length - reqsOpen}/{reqs.length}</b>
               <span className="muted">{showReqs ? '▴' : '▾'}</span>
             </Stat>
           )}
-          <Stat icon="📁" tone="path" title={p.source ? `katalog projektu (zaimportowany z: ${p.source})` : 'katalog projektu'}>{isAbsPath(p.workspace) ? p.workspace : `workspaces/${p.workspace}`}</Stat>
-        </div>
-
-        {(p.phase === 'interview' || p.phase === 'review' || p.phase === 'paused' || p.phase === 'running' || (p.phase === 'done' && openTasks > 0)) && (
-          <>
-            <div className="group-label">Zadania</div>
-            <div className="actions">
-              {(p.phase === 'interview' || p.phase === 'review') && (
-                <button className={p.readyForSpec && p.phase === 'interview' ? 'primary' : ''} disabled={!!p.busy} onClick={act(api.plan)}>
-                  {p.phase === 'review' ? '↻ Przegeneruj plan' : '📋 Generuj specyfikację i plan'}
-                </button>
-              )}
-              {p.phase === 'review' && <button className="primary" onClick={act(api.start)}>✔ Zatwierdź i uruchom</button>}
-              {(p.phase === 'paused' || (p.phase === 'done' && openTasks > 0)) && <button className="primary" onClick={act(api.start)}>▶ Kontynuuj</button>}
-              {p.phase === 'running' && (
-                p.pauseRequested
-                  ? <button className="primary" title="Anuluj – praca pójdzie dalej normalnie" onClick={act(api.pauseAfterTask)}>↩ Nie wstrzymuj po zadaniu</button>
-                  : <button title="Agenci dokończą zadania w toku (wszystkie etapy + commit/scalenie), nowych nie zaczną – potem realizacja się zatrzyma" onClick={act(api.pauseAfterTask)}>⏯ Wstrzymaj po zadaniu</button>
-              )}
-              {p.phase === 'running' && <button title="Natychmiast – przerywa pracę agentów w trakcie" onClick={act(api.pause)}>⏸ Wstrzymaj teraz</button>}
-            </div>
-          </>
-        )}
-
-        <div className="group-label">Aplikacja</div>
-        <div className="actions">
-          <span className="btn-group">
-            {p.appRunning
-              ? <button className="app-stop" title="Zatrzymaj aplikację – zamyka okno konsoli razem ze wszystkim, co skrypt uruchomił" onClick={stopApp}>⏹ Zatrzymaj</button>
-              : <button title={p.runScript ? `Uruchom ${p.runScript} w nowym oknie konsoli` : 'Ustaw skrypt uruchamiający aplikację'} onClick={runApp}>▶ Uruchom</button>}
-            <button title={p.appUrl ? `Otwórz ${p.appUrl} w nowej karcie` : 'Ustaw adres aplikacji'} onClick={openApp}>🌐 Otwórz</button>
-            <button className="icon-btn" title="Ustawienia uruchamiania (skrypt i adres)" onClick={() => setShowLaunch(!showLaunch)}>⚙</button>
-          </span>
-          <button className={p.phase === 'done' && !showPub ? 'primary' : ''} title="Wyślij gotową wersję (np. MVP) na GitHub – gałąź główna + opcjonalny tag wersji"
-            onClick={() => setShowPub(!showPub)}>🚀 GitHub</button>
-          <button className="danger-ghost" title="Usuń projekt z Fabryki" onClick={() => setShowDel(!showDel)}>🗑 Usuń</button>
         </div>
 
         {showReqs && reqs.length > 0 && <Requirements project={p} />}

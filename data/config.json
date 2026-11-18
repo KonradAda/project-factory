@@ -49,6 +49,6 @@
   "keepAwake": true,
   "keepDisplayOn": true,
   "autoCompactCache": true,
-  "permissionMode": "full",
+  "permissionMode": "auto",
   "wakeAfterLimit": true
 }

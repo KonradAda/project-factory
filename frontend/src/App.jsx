@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { api, PHASES } from './api.js'
 import { checkUsageAlerts, unlockAudioOnFirstClick } from './alerts.js'
 import ProjectView from './ProjectView.jsx'
+import FactoryLogo from './FactoryLogo.jsx'
 import Settings from './Settings.jsx'
 
 const WINDOW_LABELS = { five_hour: 'Limit 5 h', seven_day: 'Limit 7 dni' }
@@ -221,6 +222,8 @@ export default function App() {
   viewRef.current = view
 
   const go = (v) => {
+    // ponowne kliknięcie otwartego projektu: nic nie czyść (dane i tak by się nie wczytały – widok się nie zmienia)
+    if (v === viewRef.current) return
     location.hash = v
     setView(v)
     setState(null)
@@ -285,10 +288,19 @@ export default function App() {
     return () => es.close()
   }, [loadProjects, loadState, loadUsage])
 
+  // czy ktoś pracuje: agenci nad zadaniami albo orkiestrator (czekanie na limit to nie praca)
+  const working = projects.some((p) => p.workers?.length > 0 || (p.busy && !p.busy.startsWith('Limit użycia')))
+  // ikona karty przeglądarki: pracująca / uśpiona fabryka
+  useEffect(() => {
+    const link = document.querySelector('link[rel="icon"]')
+    if (link) link.href = working ? '/favicon.svg' : '/favicon-idle.svg'
+  }, [working])
+
   return (
     <div className="layout">
       {collapsed ? (
       <aside className="sidebar collapsed">
+        <div className="brand-icon" title={working ? 'Agenci pracują' : 'Fabryka śpi'}><FactoryLogo working={working} size={26} /></div>
         <button className="nav icon" onClick={toggleSidebar} title="Rozwiń panel">»</button>
         <button className={view === 'new' ? 'nav icon active' : 'nav icon'} onClick={() => go('new')} title="Nowy projekt">+</button>
         {projects.map((p) => (
@@ -297,12 +309,21 @@ export default function App() {
           </button>
         ))}
         <div className="spacer" />
+        {(() => {
+          const w = usage?.usage?.windows?.five_hour
+          if (!w) return null
+          const expired = w.resetsAt * 1000 < Date.now()
+          const pct = expired ? 0 : Math.round(w.utilization * 100)
+          const stop = usage?.stopPercent || 0
+          const cls = stop > 0 && stop < 100 && pct >= stop ? 'usage-mini over' : pct >= 75 ? 'usage-mini warn' : 'usage-mini'
+          return <div className={cls} title={`Limit 5 h: ${pct}% zużyte`}>{pct}%</div>
+        })()}
         <button className={view === 'settings' ? 'nav icon active' : 'nav icon'} onClick={() => go('settings')} title="Ustawienia agentów">⚙</button>
       </aside>
       ) : (
       <aside className="sidebar">
         <div className="brand-row">
-          <div className="brand">🏭 Fabryka Projektów</div>
+          <div className="brand" title={working ? 'Agenci pracują' : 'Fabryka śpi – nikt nie pracuje'}><FactoryLogo working={working} /> Fabryka Projektów</div>
           <button className="link collapse-btn" onClick={toggleSidebar} title="Zwiń panel">«</button>
         </div>
         <button className={view === 'new' ? 'nav active' : 'nav'} onClick={() => go('new')}>+ Nowy projekt</button>

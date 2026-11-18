@@ -338,6 +338,14 @@ function NewTaskForm({ pid, onDone }) {
 export default function Board({ state, liveLogs }) {
   const [open, setOpen] = useState(null)
   const [adding, setAdding] = useState(false)
+  const [planOpen, setPlanOpen] = useState(() => {
+    try { return localStorage.getItem('board.planOpen') === '1' } catch { return false }
+  })
+  const togglePlan = () => {
+    const next = !planOpen
+    setPlanOpen(next)
+    try { localStorage.setItem('board.planOpen', next ? '1' : '0') } catch { /* brak storage */ }
+  }
   const p = state.project
   const activeTasks = new Set((p.workers || []).map((w) => w.taskId))
   const task = state.tasks.find((t) => t.id === open)
@@ -347,8 +355,18 @@ export default function Board({ state, liveLogs }) {
 
   return (
     <div className="board-wrap">
-      {p.planSummary && <div className="panel plan-summary"><b>Plan:</b> <span className="pre">{p.planSummary}</span></div>}
-      <div className="row"><button onClick={() => setAdding(!adding)}>+ Dodaj zadanie</button></div>
+      <div className="board-bar">
+        <button className={adding ? 'on' : ''} onClick={() => setAdding(!adding)}>+ Dodaj zadanie</button>
+        {p.planSummary && (
+          <button type="button" className={`plan-toggle${planOpen ? ' on' : ''}`} onClick={togglePlan}
+            title={planOpen ? 'Zwiń plan' : 'Rozwiń plan'}>
+            <span className="plan-caret">{planOpen ? '▾' : '▸'}</span>
+            <b>Plan</b>
+            {!planOpen && <span className="plan-peek">{p.planSummary.replace(/\s+/g, ' ')}</span>}
+          </button>
+        )}
+      </div>
+      {p.planSummary && planOpen && <div className="plan-summary pre">{p.planSummary}</div>}
       {adding && <NewTaskForm pid={p.id} onDone={() => setAdding(false)} />}
       <div className="board">
         {COLUMNS.map(([c, label]) => (
