@@ -21,6 +21,10 @@ type Engine struct {
 	running map[string]context.CancelFunc
 	wake    map[string]chan struct{}
 	tasks   map[string]context.CancelFunc // "pid/taskID" -> anulowanie bieżącego etapu zadania
+	// stopping – pętla anulowana, ale jeszcze czeka na koniec etapów w toku; restart – w tym czasie
+	// przyszło Ensure (np. „Kontynuuj” zaraz po „Wstrzymaj teraz”), więc po jej końcu startuje nowa pętla
+	stopping map[string]bool
+	restart  map[string]bool
 }
 
 // limitWaitLabel – początek napisu w Project.Busy na czas czekania na odnowienie limitu.
@@ -28,7 +32,7 @@ const limitWaitLabel = "Limit użycia – czekam do "
 
 func NewEngine(a *App) *Engine {
 	return &Engine{app: a, baseCtx: context.Background(), running: map[string]context.CancelFunc{}, wake: map[string]chan struct{}{},
-		tasks: map[string]context.CancelFunc{}}
+		tasks: map[string]context.CancelFunc{}, stopping: map[string]bool{}, restart: map[string]bool{}}
 }
 
 // Ensure uruchamia pętlę projektu; gdy już działa – budzi ją (nowe/odblokowane zadanie, zmiana liczby agentów).
@@ -36,6 +40,10 @@ func (e *Engine) Ensure(pid string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if _, ok := e.running[pid]; ok {
+		if e.stopping[pid] { // stara pętla się zamyka – nie wolno tylko jej „budzić”, bo nikt nie podejmie pracy
+			e.restart[pid] = true
+			return
+		}
 		select {
 		case e.wake[pid] <- struct{}{}:
 		default:
@@ -50,7 +58,20 @@ func (e *Engine) Ensure(pid string) {
 			e.mu.Lock()
 			delete(e.running, pid)
 			delete(e.wake, pid)
+			delete(e.stopping, pid)
+			again := e.restart[pid]
+			delete(e.restart, pid)
 			e.mu.Unlock()
+			// pętlę zatrzymano, ale projekt nadal ma fazę "running" (np. wstrzymanie i wznowienie tuż po sobie):
+			// bez restartu zadania wisiałyby jako „zatrzymane” przy przyciskach „Wstrzymaj”
+			if !again && ctx.Err() != nil {
+				if s := e.app.store(pid); s != nil && s.Snapshot().Project.Phase == "running" {
+					again = true
+				}
+			}
+			if again {
+				e.Ensure(pid) // nowa pętla sama sprawdzi, czy faza to nadal "running"
+			}
 		}()
 		e.loop(ctx, pid, wake)
 	}()
@@ -59,6 +80,10 @@ func (e *Engine) Ensure(pid string) {
 func (e *Engine) Stop(pid string) {
 	e.mu.Lock()
 	cancel, ok := e.running[pid]
+	if ok {
+		e.stopping[pid] = true
+		delete(e.restart, pid) // późniejsze Ensure ustawi go ponownie
+	}
 	e.mu.Unlock()
 	if ok {
 		cancel()

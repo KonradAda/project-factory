@@ -68,7 +68,9 @@ h4 { margin-top: 16px; }
 .tab.active { background: var(--panel); border-color: var(--border); font-weight: 600; }
 
 .chat { display: flex; flex-direction: column; height: calc(100vh - 230px); min-height: 400px; }
-.messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.messages-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.jump-bottom { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 2; border-radius: 999px; padding: 6px 14px; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 4px 14px rgba(0,0,0,.35); font-size: 13px; }
+.messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
 .msg { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; max-width: 900px; }
 .msg-user { align-self: flex-end; background: var(--accent-bg); border-color: transparent; }
 .msg-system { background: var(--code); font-size: 13px; color: var(--muted); }
@@ -541,3 +543,17 @@ hr.sep { border: none; border-top: 1px solid var(--border); margin: 4px 0; width
   .factory-logo.working .smoke circle:first-child { opacity: .7; }
   .factory-logo.idle .zzz text:first-child { opacity: .8; }
 }
+
+/* "Kontynuuj pracę" – podświetlenie, gdy zostały zadania do dokończenia */
+button.resume-glow { position: relative; animation: resume-pulse 2s ease-in-out infinite; }
+@keyframes resume-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { button.resume-glow { animation: none; box-shadow: 0 0 0 2px var(--accent-bg); } }
+.btn-count { margin-left: 6px; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 8px; background: rgba(255,255,255,.25); }
+.note.resume-note { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--accent-bg); border-left: 3px solid var(--accent); }
+.resume-note .resume-icon { font-size: 16px; }
+.resume-note > span:nth-child(2) { flex: 1; min-width: 200px; }
+.resume-actions { display: flex; gap: 6px; }
+.resume-actions button { font-size: 12.5px; padding: 3px 10px; }

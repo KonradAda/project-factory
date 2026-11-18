@@ -45,6 +45,8 @@ type Config struct {
 	PermissionMode string `json:"permissionMode"`
 	// budzik: przy czekaniu na limit wybudź komputer (sen / hibernacja) chwilę po odnowieniu – wake.go
 	WakeAfterLimit bool `json:"wakeAfterLimit"`
+	// wysyłanie wiadomości w czacie: "enter" (Enter wysyła, Shift+Enter = nowa linia) | "" / "ctrl" (Ctrl+Enter wysyła)
+	ChatSendKey string `json:"chatSendKey"`
 }
 
 type UsageAlert struct {

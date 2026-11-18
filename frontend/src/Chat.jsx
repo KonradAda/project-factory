@@ -97,6 +97,10 @@ export default function Chat({ state }) {
   const fileRef = useRef(null)
   const listRef = useRef(null)
   const nearBottom = useRef(true)
+  const inputRef = useRef(null)
+  const [showJump, setShowJump] = useState(false)
+  const [enterSends, setEnterSends] = useState(false)
+  useEffect(() => { api.config().then((d) => setEnterSends(d?.config?.chatSendKey === 'enter')).catch(() => {}) }, [])
   const orchBusy = p.busy && p.busy.startsWith('Orkiestrator')
 
   // po wejściu do czatu – od razu na dole (przed narysowaniem, bez animacji)
@@ -113,7 +117,15 @@ export default function Chat({ state }) {
   }, [state.messages.length, orchBusy])
   const onScroll = () => {
     const el = listRef.current
-    if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 150
+    if (!el) return
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight
+    nearBottom.current = dist < 150
+    setShowJump(dist > 400)
+  }
+  const jumpToBottom = () => {
+    const el = listRef.current
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    inputRef.current?.focus({ preventScroll: true })
   }
 
   const addFiles = (files) => {
@@ -143,6 +155,7 @@ export default function Chat({ state }) {
 
   return (
     <div className="panel chat">
+      <div className="messages-wrap">
       <div className="messages" ref={listRef} onScroll={onScroll}>
         {state.messages.map((m) => (
           <div key={m.id} className={`msg msg-${m.author}`}>
@@ -164,6 +177,8 @@ export default function Chat({ state }) {
         ))}
         {orchBusy && <div className="msg msg-orchestrator"><span className="spinner" /> {p.busy}</div>}
       </div>
+      {showJump && <button type="button" className="jump-bottom" onClick={jumpToBottom} title="Przewiń na koniec rozmowy i wróć do pisania">↓ Wróć do rozmowy</button>}
+      </div>
       <JobsBar project={p} jobs={state.jobs} />
       {err && <div className="error">{err}</div>}
       {images.length > 0 && (
@@ -178,9 +193,12 @@ export default function Chat({ state }) {
       )}
       <form className={drag ? 'composer dragging' : 'composer'} onSubmit={send}
         onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)} onDrop={onDrop}>
-        <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} onPaste={onPaste}
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(e) }}
-          placeholder={p.phase === 'interview' ? 'Odpowiedz orkiestratorowi… (Ctrl+Enter wysyła, Ctrl+V wkleja zrzut ekranu)' : 'Napisz do orkiestratora – zmiany, pytania, „jedziemy dalej”… (Ctrl+Enter)'} />
+        <textarea ref={inputRef} rows={3} value={text} onChange={(e) => setText(e.target.value)} onPaste={onPaste}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+            if (enterSends ? !e.shiftKey : (e.ctrlKey || e.metaKey)) send(e)
+          }}
+          placeholder={p.phase === 'interview' ? `Odpowiedz orkiestratorowi… (${enterSends ? 'Enter wysyła, Shift+Enter nowa linia' : 'Ctrl+Enter wysyła'}, Ctrl+V wkleja zrzut ekranu)` : `Napisz do orkiestratora – zmiany, pytania, „jedziemy dalej”… (${enterSends ? 'Enter' : 'Ctrl+Enter'})`} />
         <div className="form">
           <button className="primary" disabled={!text.trim() && !images.length}>Wyślij</button>
           <div className="composer-tools">

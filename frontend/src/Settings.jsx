@@ -10,6 +10,11 @@ const PERMISSION_MODES = [
   ['auto', 'Auto (bezpieczniejszy)', 'Klasyfikator przepuszcza zwykłą pracę w projekcie (edycja, testy, instalacja zależności, lokalny git), a blokuje ryzykowne polecenia: usuwanie poza projektem, wysyłanie danych na zewnątrz, git push, zmiany w systemie. Zablokowana akcja zatrzymuje zadanie z pytaniem do Ciebie.'],
 ]
 
+const SEND_KEYS = [
+  ['ctrl', 'Ctrl+Enter wysyła', 'Enter wstawia nową linię – wygodne przy dłuższych wiadomościach.'],
+  ['enter', 'Enter wysyła', 'Nową linię wstawisz przez Shift+Enter.'],
+]
+
 const yes = (b) => (b ? '✓' : '✗')
 
 export default function Settings() {
@@ -134,6 +139,18 @@ export default function Settings() {
         </Info>
         <hr className="sep" />
         <WakeFields enabled={cfg.wakeAfterLimit} initial={data.wake} onChange={(wakeAfterLimit) => setCfg({ wakeAfterLimit })} />
+      </Section>
+
+      <Section id="chat" icon="💬" title="Czat"
+        summary={`wysyłanie: ${cfg.chatSendKey === 'enter' ? 'Enter' : 'Ctrl+Enter'}`}>
+        <div className="radio-list">
+          {SEND_KEYS.map(([k, label, desc]) => (
+            <label key={k} className="radio-card">
+              <input type="radio" name="chatSendKey" checked={(cfg.chatSendKey === 'enter' ? 'enter' : 'ctrl') === k} onChange={() => setCfg({ chatSendKey: k })} />
+              <span><b>{label}</b><br /><small className="muted">{desc}</small></span>
+            </label>
+          ))}
+        </div>
       </Section>
 
       <Section id="general" icon="⚙" title="Zaawansowane" summary={`Claude CLI: ${cfg.claudePath || 'claude'}`}>

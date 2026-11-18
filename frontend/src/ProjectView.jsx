@@ -127,6 +127,16 @@ export default function ProjectView({ data, liveLogs, reload, onDeleted }) {
     ...(p.busy ? [{ key: 'orch', text: p.busy, runId: p.activeRun }] : []),
     ...workers.map((w) => ({ key: w.runId, text: w.text, runId: w.runId, taskId: w.taskId })),
   ]
+  const canResume = p.phase === 'paused' || (p.phase === 'done' && openTasks > 0)
+  const openList = state.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled')
+  const heldCount = openList.filter((t) => t.held).length
+  const interrupted = openList.filter((t) => t.paused && !t.held).length
+  const readyCount = openList.filter((t) => !t.held && t.status !== 'blocked').length
+  const plural = (n, one, few, many) => {
+    if (n === 1) return one
+    const d = n % 10, dd = n % 100
+    return d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many
+  }
   const pauseAfter = p.pauseAfterTasks?.length
     ? `${p.pauseAfterTasks.length > 1 ? 'zadań' : 'zadania'} ${p.pauseAfterTasks.map((id) => '#' + id).join(', ')}`
     : 'bieżącego zadania'
@@ -154,8 +164,11 @@ export default function ProjectView({ data, liveLogs, reload, onDeleted }) {
                   </button>
                 )}
                 {p.phase === 'review' && <button className="primary" onClick={act(api.start)}>✔ Zatwierdź i uruchom</button>}
-                {(p.phase === 'paused' || (p.phase === 'done' && openTasks > 0)) && (
-                  <button className="primary" title="Agenci wracają do realizacji otwartych zadań" onClick={act(api.start)}>▶ Kontynuuj pracę</button>
+                {canResume && (
+                  <button className={`primary${openTasks > 0 ? ' resume-glow' : ''}`} title="Agenci wracają do realizacji otwartych zadań" onClick={act(api.start)}>
+                    ▶ Kontynuuj pracę
+                    {openTasks > 0 && <span className="btn-count">{openTasks}</span>}
+                  </button>
                 )}
                 {p.phase === 'running' && (p.pauseRequested
                   ? <button title="Anuluj – praca pójdzie dalej normalnie" onClick={act(api.pauseAfterTask)}>↩ Nie wstrzymuj</button>
@@ -215,9 +228,27 @@ export default function ProjectView({ data, liveLogs, reload, onDeleted }) {
         {showLaunch && <LaunchSettings project={p} onClose={() => setShowLaunch(false)} onSaved={() => { setShowLaunch(false); reload() }} />}
         {showPub && <Publish project={p} openTasks={openTasks} onClose={() => setShowPub(false)} />}
 
-        {(p.pauseReason || (p.phase === 'running' && p.pauseRequested) || (p.phase === 'interview' && p.readyForSpec) || err) && (
+        {(p.pauseReason || (canResume && openTasks > 0) || (p.phase === 'running' && p.pauseRequested) || (p.phase === 'interview' && p.readyForSpec) || err) && (
           <div className="notes">
             {p.pauseReason && <div className="note">⏸ {p.pauseReason}</div>}
+            {canResume && openTasks > 0 && (
+              <div className="note resume-note">
+                <span className="resume-icon">⏳</span>
+                <span>
+                  Do dokończenia: <b>{openTasks} {plural(openTasks, 'zadanie', 'zadania', 'zadań')}</b>
+                  <span className="muted">
+                    {readyCount > 0 && ` · ${readyCount} gotowe do podjęcia`}
+                    {interrupted > 0 && ` · ${interrupted} przerwane w trakcie`}
+                    {blocked > 0 && ` · ${blocked} czeka na Twoją decyzję`}
+                    {heldCount > 0 && ` · ${heldCount} odłożone`}
+                  </span>
+                </span>
+                <span className="resume-actions">
+                  <button type="button" onClick={() => setTab('board')}>🗂 Tablica</button>
+                  <button type="button" className="primary" onClick={act(api.start)}>▶ Kontynuuj</button>
+                </span>
+              </div>
+            )}
             {p.phase === 'running' && p.pauseRequested && <div className="note">⏯ Realizacja zatrzyma się po zakończeniu {pauseAfter}.</div>}
             {p.phase === 'interview' && p.readyForSpec && <div className="note ok">Orkiestrator uważa, że wie wystarczająco dużo – możesz wygenerować specyfikację i plan (albo dalej doprecyzowywać w czacie).</div>}
             {err && <div className="note err">{err}</div>}
