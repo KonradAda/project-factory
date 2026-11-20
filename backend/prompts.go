@@ -75,6 +75,8 @@ Projekt ma się dać sklonować z gita albo skopiować na inny komputer i urucho
 - .gitignore: zależności, środowiska (.venv, node_modules), buildy, cache, logi, pliki lokalne, duże dane/modele/wyniki.
   .gitattributes: normalizacja końców linii (* text=auto, *.ps1/*.cmd eol=crlf, *.sh eol=lf).
 - Duże dane, modele i pliki wynikowe nie trafiają do gita – docs/SETUP.md mówi, skąd je wziąć albo jak je wygenerować.
+  Nowy folder ze środowiskiem/danymi = reguła w .gitignore w tej samej zmianie. Fabryka nie commituje dużych nowych folderów
+  (>500 plików lub >20 MB) ani plików >10 MB – zostają poza gitem z ostrzeżeniem dla użytkownika.
 - Repo ma być gotowe do wypchnięcia na GitHuba: bez sekretów, plików binarnych z buildu i plików tymczasowych.
 `
 
@@ -164,7 +166,9 @@ Aby wykonać akcję w Fabryce, umieść na KOŃCU odpowiedzi blok (JSON array):
 Dostępne typy:
 - {"type":"ready_for_spec"} – wywiad zakończony, można generować specyfikację i plan
 - {"type":"add_task","title","description","acceptance":[...],"role":"developer|analyst|tester","depends_on":[id...]}
-- {"type":"update_task","id":N, opcjonalnie "title","description","acceptance","role"}
+  opcjonalnie "not_before":"RRRR-MM-DD" lub "RRRR-MM-DD GG:MM" – zadanie wykonać dopiero od tego terminu (np. „posprzątaj kopię po 26.11”
+  → "2026-11-27"); Fabryka sama je wtedy uruchomi, także po zakończeniu etapu
+- {"type":"update_task","id":N, opcjonalnie "title","description","acceptance","role","not_before" ("none" usuwa termin)}
 - {"type":"answer_task","id":N,"answer":"..."} – odblokowuje zadanie z odpowiedzią
 - {"type":"cancel_task","id":N}
 - {"type":"pause"} / {"type":"resume"} – wstrzymanie / wznowienie realizacji (np. gdy użytkownik mówi "jedziemy dalej")

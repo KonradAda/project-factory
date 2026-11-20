@@ -39,10 +39,19 @@ func currentBranch(dir string) string {
 	return strings.TrimSpace(out)
 }
 
-func commitIfDirty(dir, msg string) {
+func commitIfDirty(dir, msg string) []skippedPath {
 	if out, err := gitRun(dir, "status", "--porcelain"); err == nil && strings.TrimSpace(out) != "" {
-		gitCommit(dir, msg)
+		return gitCommit(dir, msg)
 	}
+	return nil
+}
+
+// commitDocsIfDirty – commit dokumentów orkiestratora w katalogu głównym (bez nowych plików spoza dokumentacji).
+func commitDocsIfDirty(dir string) []skippedPath {
+	if out, err := gitRun(dir, "status", "--porcelain"); err == nil && strings.TrimSpace(out) != "" {
+		return gitCommitDocs(dir, "Fabryka: aktualizacja dokumentów")
+	}
+	return nil
 }
 
 func branchExists(dir, branch string) bool {
@@ -70,7 +79,7 @@ func (a *App) ensureWorktree(pid string, taskID int) (string, error) {
 	dir := a.worktreeDir(st, taskID)
 	branch := taskBranch(taskID)
 	// niezacommitowane zmiany w głównym katalogu (np. SPEC.md/CLAUDE.md od orkiestratora) mają trafić do nowej gałęzi
-	commitIfDirty(ws, "Fabryka: aktualizacja dokumentów")
+	a.reportSkipped(pid, commitDocsIfDirty(ws))
 	_, _ = gitRun(ws, "worktree", "prune")
 	if _, err := os.Stat(dir); err == nil { // pozostałość po poprzednim uruchomieniu
 		_, _ = gitRun(ws, "worktree", "remove", "--force", dir)
@@ -149,8 +158,8 @@ func (a *App) mergeTask(pid string, taskID int) ([]string, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	msg := fmt.Sprintf("#%d %s", t.ID, t.Title)
-	commitIfDirty(t.Worktree, msg)
-	commitIfDirty(ws, "Fabryka: aktualizacja dokumentów")
+	a.reportSkipped(pid, commitIfDirty(t.Worktree, msg))
+	a.reportSkipped(pid, commitDocsIfDirty(ws))
 	out, err := gitRun(ws, "merge", "--no-ff", "-m", msg, t.Branch)
 	if err != nil {
 		files := conflictFiles(ws)
@@ -212,6 +221,9 @@ func worktreeNote(t *Task, base string) string {
 		"Inne zadania są realizowane równolegle w swoich katalogach – nie zaglądaj do nich i nie przełączaj gałęzi. "+
 		"Nie commituj – Fabryka robi commit po każdym etapie i scala gałąź po zakończeniu zadania. "+
 		"Zależności (node_modules, .venv itp.) nie są współdzielone – zainstaluj je w tym katalogu, jeśli są potrzebne.\n"+
+		"Nie twórz plików poza tym katalogiem. Jeśli zadanie musi utworzyć duże dane lub środowisko w GŁÓWNYM katalogu projektu "+
+		"(współdzielony venv, modele, cache), dopisz ich wzorzec od razu w dwóch miejscach: do .gitignore w tej gałęzi oraz do pliku "+
+		"`$(git rev-parse --git-common-dir)/info/exclude` (działa od razu w katalogu głównym, zanim gałąź zostanie scalona) – i wspomnij o tym w podsumowaniu.\n"+
 		"Zmiany tego zadania: `git diff %s...HEAD` (wcześniejsze etapy) oraz `git status` / `git diff` (bieżące).\n", t.Branch, base, base)
 	if len(t.Conflicts) > 0 {
 		fmt.Fprintf(&sb, "\n## ⚠ Konflikt scalania – do rozwiązania w pierwszej kolejności\n"+

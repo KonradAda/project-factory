@@ -230,7 +230,7 @@ func (e *Engine) loop(ctx context.Context, pid string, wake <-chan struct{}) {
 		n := st.Project.parallel()
 		picks := pickTasks(&st, cands, inflight, n)
 		if len(picks) == 0 && len(inflight) == 0 {
-			if !hasOpenTasks(&st) {
+			if !hasWorkNow(&st, time.Now()) { // zostały najwyżej zadania czekające na termin
 				if !st.Project.PortabilityCheck {
 					// raz na projekt, przed podsumowaniem: sprawdzenie, czy projekt da się postawić od zera z repozytorium
 					s.Update(func(st *State) {
@@ -240,7 +240,15 @@ func (e *Engine) loop(ctx context.Context, pid string, wake <-chan struct{}) {
 					})
 					continue
 				}
-				e.wrapup(pid)
+				if !hasOpenTasks(&st) || doneSinceWrapup(&st) {
+					e.wrapup(pid)
+				}
+				s.Update(func(st *State) {
+					if note := scheduledNote(st, time.Now()); note != "" {
+						st.Project.Phase = "done" // zegar (schedule.go) wznowi projekt w terminie
+						st.AddMessage("system", note, 0, "")
+					}
+				})
 				return
 			}
 			s.Update(func(st *State) {
@@ -299,6 +307,7 @@ func (e *Engine) loop(ctx context.Context, pid string, wake <-chan struct{}) {
 
 // candidates – zadania gotowe do realizacji (zależności spełnione, nie w toku), najpierw już rozpoczęte.
 func candidates(st *State, inflight map[int]bool) []*Task {
+	now := time.Now().Unix()
 	done := map[int]bool{}
 	for _, t := range st.Tasks {
 		if t.Status == "done" || t.Status == "cancelled" {
@@ -307,7 +316,7 @@ func candidates(st *State, inflight map[int]bool) []*Task {
 	}
 	var started, fresh []*Task
 	for _, t := range st.Tasks {
-		if done[t.ID] || t.Status == "blocked" || t.Held || inflight[t.ID] {
+		if done[t.ID] || t.Status == "blocked" || t.Held || inflight[t.ID] || t.NotBefore > now {
 			continue
 		}
 		ok := true
@@ -645,7 +654,7 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 		}
 		if !markers {
 			// commit po etapie – kolejne etapy widzą zmiany zadania w `git diff <główna>...HEAD`; kończy też scalanie po konflikcie
-			gitCommit(dir, fmt.Sprintf("#%d %s – %s", t.ID, t.Title, roleLabel(role)))
+			a.reportSkipped(pid, gitCommit(dir, fmt.Sprintf("#%d %s – %s", t.ID, t.Title, roleLabel(role))))
 			if len(t.Conflicts) > 0 {
 				s.Update(func(st *State) { st.Task(taskID).Conflicts = nil })
 				t.Conflicts = nil
@@ -718,9 +727,9 @@ func (e *Engine) runStage(ctx context.Context, pid string, taskID int) error {
 			mu.Lock()
 			appendProgress(ws, fmt.Sprintf("- %s · #%d %s — %s", time.Now().Format("2006-01-02 15:04"), t.ID, t.Title, oneLine(v.Summary)))
 			if t.Mode == modeWorktree {
-				gitCommit(ws, fmt.Sprintf("Postęp: #%d %s", t.ID, t.Title)) // kod już scalony
+				a.reportSkipped(pid, gitCommitDocs(ws, fmt.Sprintf("Postęp: #%d %s", t.ID, t.Title))) // kod już scalony
 			} else {
-				gitCommit(ws, fmt.Sprintf("#%d %s", t.ID, t.Title))
+				a.reportSkipped(pid, gitCommit(ws, fmt.Sprintf("#%d %s", t.ID, t.Title)))
 			}
 			mu.Unlock()
 		}
@@ -838,9 +847,10 @@ func (e *Engine) wrapup(pid string) {
 	res, runID, err := a.orchestratorCall(pid, "wrapup", wrapupInstruction+claudeMDSizeNote(a.workspace(s.Snapshot())), "", 0)
 	mu.Unlock()
 	ws := a.workspace(s.Snapshot())
-	gitCommit(ws, "Podsumowanie etapu")
+	a.reportSkipped(pid, gitCommit(ws, "Podsumowanie etapu"))
 	s.Update(func(st *State) {
 		st.Project.Phase = "done"
+		st.Project.LastWrapup = time.Now().Unix()
 		if err != nil {
 			st.AddMessage("system", "🎉 Wszystkie zadania zakończone (podsumowanie nie powiodło się: "+err.Error()+").", 0, runID)
 		} else {
@@ -969,4 +979,14 @@ func appendReviewNotes(ws, header string, lines []string) {
 	_, _ = f.WriteString(fmt.Sprintf("\n## %s · %s\n%s\n", time.Now().Format("2006-01-02 15:04"), header, strings.Join(lines, "\n")))
 	f.Close()
 	rotateReviewNotes(ws)
+}
+
+// doneSinceWrapup – czy od ostatniego podsumowania etapu zakończono jakieś zadanie.
+func doneSinceWrapup(st *State) bool {
+	for _, t := range st.Tasks {
+		if t.Status == "done" && t.UpdatedAt.Unix() > st.Project.LastWrapup {
+			return true
+		}
+	}
+	return false
 }

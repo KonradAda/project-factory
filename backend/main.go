@@ -31,6 +31,7 @@ func main() {
 	}
 	go app.keepAwakeLoop()
 	go app.cacheCompactLoop()
+	go app.scheduleLoop()
 
 	mux := http.NewServeMux()
 	app.routes(mux)

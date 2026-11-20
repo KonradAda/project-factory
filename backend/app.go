@@ -84,6 +84,8 @@ type App struct {
 	engine *Engine
 	usage  usageTracker
 	wake   *wakeScheduler // budzik po limicie (wake.go)
+
+	skipWarned sync.Map // projectID -> ostatnio zgłoszony zestaw pominiętych ścieżek (gitsafety.go)
 }
 
 func NewApp(root string) *App {
@@ -346,11 +348,6 @@ func gitRun(dir string, args ...string) (string, error) {
 	return string(out), err
 }
 
-func gitCommit(dir, msg string) {
-	gitRun(dir, "add", "-A")
-	gitRun(dir, "commit", "-q", "-m", msg)
-}
-
 // ---- Orkiestrator ----
 
 func boardContext(st State) string {
@@ -387,6 +384,9 @@ func boardContext(st State) string {
 			fmt.Fprintf(&sb, "- #%d [%s] (%s) %s", t.ID, t.Status, t.Role, t.Title)
 			if t.Held {
 				sb.WriteString(" (ODŁOŻONE przez użytkownika – nie realizować, dopóki go nie przywróci)")
+			}
+			if isOpen(t) && t.NotBefore > 0 {
+				fmt.Fprintf(&sb, " (TERMIN: nie wcześniej niż %s – Fabryka uruchomi je sama)", fmtNotBefore(t.NotBefore))
 			}
 			if len(t.DependsOn) > 0 {
 				fmt.Fprintf(&sb, " (zależy od %v)", t.DependsOn)
@@ -676,6 +676,7 @@ type Action struct {
 	Acceptance  []string `json:"acceptance"`
 	Role        string   `json:"role"`
 	DependsOn   []int    `json:"depends_on"`
+	NotBefore   string   `json:"not_before"` // add_task/update_task: termin „nie wcześniej niż” (RRRR-MM-DD [GG:MM]); "none" usuwa
 	Answer      string   `json:"answer"`
 	// run_background
 	Command    string `json:"command"`
@@ -784,7 +785,16 @@ func (a *App) applyAction(st *State, act Action) (string, bool) {
 			return "", false
 		}
 		t := st.NewTask(act.Title, act.Description, act.Acceptance, act.Role, act.DependsOn)
-		return fmt.Sprintf("dodano zadanie #%d %s", t.ID, t.Title), st.Project.Phase == "running"
+		res := fmt.Sprintf("dodano zadanie #%d %s", t.ID, t.Title)
+		if act.NotBefore != "" {
+			if ts, err := parseNotBefore(act.NotBefore); err != nil {
+				res += " (" + err.Error() + " – zadanie bez terminu)"
+			} else {
+				t.NotBefore = ts
+				res += " z terminem od " + fmtNotBefore(ts)
+			}
+		}
+		return res, st.Project.Phase == "running"
 	case "update_task":
 		t := st.Task(act.ID)
 		if t == nil {
@@ -802,8 +812,20 @@ func (a *App) applyAction(st *State, act Action) (string, bool) {
 		if act.Role != "" && act.Role != t.Role && t.Stage == 0 {
 			t.Role, t.Pipeline = act.Role, pipelineFor(act.Role)
 		}
+		wake := false
+		switch nb := strings.TrimSpace(act.NotBefore); {
+		case nb == "":
+		case strings.EqualFold(nb, "none"):
+			t.NotBefore, wake = 0, true
+		default:
+			if ts, err := parseNotBefore(nb); err == nil {
+				t.NotBefore = ts
+			} else {
+				return fmt.Sprintf("zadanie #%d: %v", t.ID, err), false
+			}
+		}
 		t.UpdatedAt = time.Now()
-		return fmt.Sprintf("zaktualizowano zadanie #%d", t.ID), false
+		return fmt.Sprintf("zaktualizowano zadanie #%d", t.ID), wake && st.Project.Phase == "running"
 	case "answer_task":
 		t := st.Task(act.ID)
 		if t == nil {

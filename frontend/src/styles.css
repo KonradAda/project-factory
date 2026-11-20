@@ -309,6 +309,7 @@ button.stat.clickable:hover { border-color: var(--accent); }
 
 /* zadania odłożone (pomiń na razie) */
 .card-held { opacity: .6; border-style: dashed; }
+.tag.sched { border: 1px solid var(--accent); border-radius: 4px; padding: 1px 7px; font-weight: 600; }
 .tag.held { border: 1px dashed var(--muted); border-radius: 4px; padding: 1px 7px; font-weight: 600; }
 .activity .stat-btn.skip { margin-right: 6px; vertical-align: middle; }
 

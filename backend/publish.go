@@ -112,6 +112,10 @@ func (a *App) publish(pid string, in publishReq) (string, error) {
 	if branch == "" || branch == "HEAD" {
 		return "", fmt.Errorf("nie udało się ustalić gałęzi głównej")
 	}
+	if probs := publishSizeProblems(ws, branch); len(probs) > 0 {
+		return "", fmt.Errorf("repozytorium jest za duże do wypchnięcia na GitHuba: %s. Usuń te pliki z historii (np. git filter-repo --path <ścieżka> --invert-paths), dopisz je do .gitignore i spróbuj ponownie",
+			strings.Join(probs, "; "))
+	}
 	in.RemoteURL, in.Create, in.Tag = strings.TrimSpace(in.RemoteURL), strings.TrimSpace(in.Create), strings.TrimSpace(in.Tag)
 	var log strings.Builder
 

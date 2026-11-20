@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { api, ROLES, fmtTime, fmtTok, tokTotal, tokTitle, sumRuns } from './api.js'
+import { api, ROLES, fmtTime, fmtTok, tokTotal, tokTitle, sumRuns, fmtNotBefore, toLocalInput, fromLocalInput, isScheduled } from './api.js'
 import Markdown from './Markdown.jsx'
 import { LogView } from './Runs.jsx'
 
@@ -123,8 +123,9 @@ function TaskCard({ t, onOpen, active, tokens }) {
           {active && <span className="spinner" />}
         </span>
       </div>
-      {(t.attempts > 0 || t.mode === 'worktree' || t.held || t.conflicts?.length > 0 || (!active && t.paused && t.status !== 'done')) && (
+      {(t.attempts > 0 || t.mode === 'worktree' || t.held || isScheduled(t) || t.conflicts?.length > 0 || (!active && t.paused && t.status !== 'done')) && (
         <div className="card-badges">
+          {isScheduled(t) && <span className="tag sched" title={'Zaplanowane – agenci wezmą je dopiero od ' + fmtNotBefore(t.notBefore)}>⏰ od {fmtNotBefore(t.notBefore)}</span>}
           {t.attempts > 0 && <span className="tag warn" title="nieudane próby (poprawki po review/testach)">↺ {t.attempts}</span>}
           {t.mode === 'worktree' && <span className="tag" title={t.worktree ? 'Osobny git worktree: ' + t.branch : 'Osobny git worktree (po scaleniu usunięty)'}>⑂ worktree</span>}
           {t.conflicts?.length > 0 && <span className="tag conflict" title={'Konflikt scalania – developer pogodzi zmiany:\n' + t.conflicts.join('\n')}>⚠ konflikt ({t.conflicts.length})</span>}
@@ -156,7 +157,7 @@ function TaskModal({ project, task, runs, liveLogs, onClose }) {
   const wrap = (fn) => async (...a) => { setErr(''); try { await fn(...a) } catch (e) { setErr(e.message) } }
 
   const save = wrap(async () => {
-    await api.updateTask(pid, { ...task, ...edit, acceptance: edit.acceptanceText.split('\n').map((s) => s.trim()).filter(Boolean) })
+    await api.updateTask(pid, { ...task, ...edit, acceptance: edit.acceptanceText.split('\n').map((s) => s.trim()).filter(Boolean), notBefore: fromLocalInput(edit.notBeforeText) })
     setEdit(null)
   })
   const setStatus = (status) => wrap(async () => api.updateTask(pid, { ...task, status }))()
@@ -174,7 +175,7 @@ function TaskModal({ project, task, runs, liveLogs, onClose }) {
   }, [edit, onClose])
 
   const comments = task.comments || []
-  const editBtn = () => setEdit({ ...task, acceptanceText: (task.acceptance || []).join('\n'), depsText: (task.dependsOn || []).join(', ') })
+  const editBtn = () => setEdit({ ...task, acceptanceText: (task.acceptance || []).join('\n'), depsText: (task.dependsOn || []).join(', '), notBeforeText: toLocalInput(task.notBefore) })
   const open = task.status !== 'done' && task.status !== 'cancelled'
   const tabs = [['details', 'Szczegóły'], ['history', 'Historia', comments.length], ['runs', 'Uruchomienia i tokeny', taskRuns.length]]
   const sendComment = wrap(async () => { await api.comment(pid, task.id, comment); setComment('') })
@@ -192,6 +193,7 @@ function TaskModal({ project, task, runs, liveLogs, onClose }) {
             <span className={`chip st-${task.status}`}>{STATUS[task.status] || task.status}</span>
             <span className="chip">{ROLE_ICON[task.role]} {ROLES[task.role]}</span>
             {task.held && <span className="chip">⏭ odłożone</span>}
+            {task.notBefore > 0 && open && <span className="chip" title="Agenci wezmą zadanie dopiero od tego terminu">⏰ od {fmtNotBefore(task.notBefore)}</span>}
             {task.attempts > 0 && <span className="chip warn" title="nieudane próby">↺ poprawki: {task.attempts}</span>}
             {task.dependsOn?.length > 0 && <span className="chip" title="Zależy od zadań">⛓ {task.dependsOn.map((d) => '#' + d).join(', ')}</span>}
           </div>
@@ -248,6 +250,8 @@ function TaskModal({ project, task, runs, liveLogs, onClose }) {
               <textarea rows={6} value={edit.acceptanceText} onChange={(e) => setEdit({ ...edit, acceptanceText: e.target.value })} />
               <label>Zależy od (numery zadań, po przecinku)</label>
               <input value={edit.depsText} onChange={(e) => setEdit({ ...edit, depsText: e.target.value, dependsOn: e.target.value.split(',').map((x) => parseInt(x.replace('#', ''))).filter((n) => !isNaN(n)) })} />
+              <label>Nie wcześniej niż (puste = od razu)</label>
+              <input type="datetime-local" value={edit.notBeforeText} onChange={(e) => setEdit({ ...edit, notBeforeText: e.target.value })} />
               <div className="row">
                 <button className="primary" onClick={save}>Zapisz</button>
                 <button onClick={() => setEdit(null)}>Anuluj</button>
@@ -312,11 +316,11 @@ function TaskModal({ project, task, runs, liveLogs, onClose }) {
 }
 
 function NewTaskForm({ pid, onDone }) {
-  const [t, setT] = useState({ title: '', description: '', role: 'developer', acc: '' })
+  const [t, setT] = useState({ title: '', description: '', role: 'developer', acc: '', notBefore: '' })
   const [err, setErr] = useState('')
   const submit = async () => {
     try {
-      await api.addTask(pid, { title: t.title, description: t.description, role: t.role, acceptance: t.acc.split('\n').map((s) => s.trim()).filter(Boolean) })
+      await api.addTask(pid, { title: t.title, description: t.description, role: t.role, acceptance: t.acc.split('\n').map((s) => s.trim()).filter(Boolean), notBefore: fromLocalInput(t.notBefore) })
       onDone()
     } catch (e) { setErr(e.message) }
   }
@@ -329,6 +333,8 @@ function NewTaskForm({ pid, onDone }) {
       </select>
       <textarea rows={4} placeholder="Opis" value={t.description} onChange={(e) => setT({ ...t, description: e.target.value })} />
       <textarea rows={3} placeholder="Kryteria akceptacji (jedno na linię)" value={t.acc} onChange={(e) => setT({ ...t, acc: e.target.value })} />
+      <label className="muted small">Nie wcześniej niż (opcjonalnie – agenci wezmą zadanie dopiero od tego terminu)</label>
+      <input type="datetime-local" value={t.notBefore} onChange={(e) => setT({ ...t, notBefore: e.target.value })} />
       {err && <div className="error">{err}</div>}
       <div className="row"><button className="primary" disabled={!t.title.trim()} onClick={submit}>Dodaj</button><button onClick={onDone}>Anuluj</button></div>
     </div>

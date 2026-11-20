@@ -351,7 +351,10 @@ func (a *App) routes(mux *http.ServeMux) {
 			return
 		}
 		var t *Task
-		s.Update(func(st *State) { t = st.NewTask(in.Title, in.Description, in.Acceptance, in.Role, in.DependsOn) })
+		s.Update(func(st *State) {
+			t = st.NewTask(in.Title, in.Description, in.Acceptance, in.Role, in.DependsOn)
+			t.NotBefore = in.NotBefore
+		})
 		if s.Snapshot().Project.Phase == "running" {
 			a.engine.Ensure(r.PathValue("id"))
 		}
@@ -364,6 +367,7 @@ func (a *App) routes(mux *http.ServeMux) {
 			Title, Description, Role, Status string
 			Acceptance                       []string
 			DependsOn                        []int
+			NotBefore                        *int64 // nil = bez zmiany, 0 = bez terminu
 		}
 		if err := readJSON(r, &in); err != nil {
 			fail(w, 400, err.Error())
@@ -377,6 +381,9 @@ func (a *App) routes(mux *http.ServeMux) {
 			}
 			found = true
 			t.Title, t.Description, t.Acceptance, t.DependsOn = in.Title, in.Description, in.Acceptance, in.DependsOn
+			if in.NotBefore != nil {
+				t.NotBefore = *in.NotBefore
+			}
 			if in.Role != "" && in.Role != t.Role {
 				t.Role, t.Pipeline, t.Stage = in.Role, pipelineFor(in.Role), 0
 				t.Status = idleStatus(t)

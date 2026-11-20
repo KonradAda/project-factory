@@ -50,5 +50,6 @@
   "keepDisplayOn": true,
   "autoCompactCache": true,
   "permissionMode": "auto",
-  "wakeAfterLimit": true
+  "wakeAfterLimit": true,
+  "chatSendKey": "enter"
 }

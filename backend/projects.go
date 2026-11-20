@@ -264,6 +264,18 @@ func (a *App) ImportProject(in importReq) (*ProjectStore, error) {
 // importKick – pierwsza tura orkiestratora po imporcie (podmieniana w testach).
 var importKick = func(a *App, pid, prompt string) { go a.OrchestratorTurn(pid, "chat", prompt) }
 
+// skippedImportNote – informacja o dużych plikach pominiętych przy imporcie (zostały nieśledzone).
+func skippedImportNote(skipped []skippedPath) []string {
+	if len(skipped) == 0 {
+		return nil
+	}
+	var ps []string
+	for _, s := range skipped {
+		ps = append(ps, s.String())
+	}
+	return []string{"pominięto duże, nowe pliki (zostały poza gitem – dopisz je do .gitignore albo dodaj ręcznie): " + strings.Join(ps, ", ")}
+}
+
 // prepareImported – repo git z czystym stanem wyjściowym, żeby commity Fabryki zawierały tylko pracę agentów.
 func prepareImported(dir string) (string, error) {
 	var notes []string
@@ -275,11 +287,13 @@ func prepareImported(dir string) (string, error) {
 		if out, err := gitRun(dir, "init"); err != nil {
 			return "", fmt.Errorf("git init: %s", strings.TrimSpace(out))
 		}
-		gitCommit(dir, "Import do Fabryki – stan wyjściowy")
+		skipped := gitCommitWith(dir, "Import do Fabryki – stan wyjściowy", nil, importCommitLimits)
 		notes = append(notes, "utworzono lokalne repozytorium git")
+		notes = append(notes, skippedImportNote(skipped)...)
 	} else if out, _ := gitRun(dir, "status", "--porcelain"); strings.TrimSpace(out) != "" {
-		gitCommit(dir, "Import do Fabryki – niezacommitowane zmiany sprzed importu")
+		skipped := gitCommitWith(dir, "Import do Fabryki – niezacommitowane zmiany sprzed importu", nil, importCommitLimits)
 		notes = append(notes, "niezacommitowane zmiany zapisano w commicie „Import do Fabryki”")
+		notes = append(notes, skippedImportNote(skipped)...)
 	}
 	if currentBranch(dir) == "HEAD" {
 		return "", fmt.Errorf("repozytorium jest w stanie „detached HEAD” – przełącz je na gałąź i spróbuj ponownie")

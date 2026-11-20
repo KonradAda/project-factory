@@ -49,6 +49,8 @@ type Project struct {
 	MaxParallel int `json:"maxParallel"`
 	// PortabilityCheck – dodano już zadanie weryfikacji przenośności (raz na projekt, przed podsumowaniem)
 	PortabilityCheck bool `json:"portabilityCheck"`
+	// LastWrapup – czas ostatniego podsumowania etapu (unix); bez nowej pracy od tej chwili nie powtarzamy podsumowania
+	LastWrapup int64 `json:"lastWrapup,omitempty"`
 	// ProposalNotes – decyzje użytkownika o propozycjach zmian na tablicy, przekazywane orkiestratorowi przy następnej wiadomości
 	ProposalNotes []string `json:"proposalNotes,omitempty"`
 	// Busy/ActiveRun – praca orkiestratora; Workers – agenci aktualnie pracujący nad zadaniami
@@ -104,6 +106,8 @@ type Task struct {
 	Paused      bool     `json:"paused"` // etap przerwany (pauza/restart) – zadanie zostaje w swojej kolumnie
 	// Held: odłożone przez użytkownika ("pomiń na razie") – silnik go nie bierze, postęp (etap, worktree) zostaje
 	Held bool `json:"held,omitempty"`
+	// NotBefore: termin (unix) – wcześniej silnik nie bierze zadania ani zadań od niego zależnych (schedule.go)
+	NotBefore int64 `json:"notBefore,omitempty"`
 	// Mode: "" (nierozpoczęte) | inplace (w katalogu projektu) | worktree (osobny git worktree, scalany po zakończeniu)
 	Mode      string    `json:"mode,omitempty"`
 	Worktree  string    `json:"worktree,omitempty"`

@@ -91,4 +91,19 @@ export const sumRuns = (runs) => runs.reduce((a, r) => {
 }, { input: 0, cacheCreate: 0, cacheRead: 0, output: 0, cost: 0, runs: 0 })
 export const fmtK = (n) => (n ? `${Math.round(n / 1000)}k` : '–')
 
+// termin zadania „nie wcześniej niż” (unix s) <-> <input type="datetime-local"> (czas lokalny)
+export const fmtNotBefore = (ts) => {
+  const d = new Date(ts * 1000)
+  const date = d.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  return d.getHours() || d.getMinutes() ? `${date} ${d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}` : date
+}
+export const toLocalInput = (ts) => {
+  if (!ts) return ''
+  const d = new Date(ts * 1000)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+export const fromLocalInput = (v) => (v ? Math.floor(new Date(v).getTime() / 1000) : 0)
+export const isScheduled = (t) => t.notBefore > 0 && t.notBefore * 1000 > Date.now() && t.status !== 'done' && t.status !== 'cancelled'
+
 export const fmtTime = (t) => (t ? new Date(t).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '')

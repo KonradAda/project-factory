@@ -70,6 +70,7 @@ function ProposalBox({ project, msg }) {
               {a.description && <div className="muted small">{a.description}</div>}
               {a.acceptance?.length > 0 && <ul className="small">{a.acceptance.map((c, j) => <li key={j}>{c}</li>)}</ul>}
               {a.depends_on?.length > 0 && <div className="muted small">zależy od: {a.depends_on.map((x) => `#${x}`).join(', ')}</div>}
+              {a.not_before && <div className="muted small">⏰ {a.not_before === 'none' ? 'bez terminu' : `nie wcześniej niż: ${a.not_before}`}</div>}
             </li>
           )
         })}
